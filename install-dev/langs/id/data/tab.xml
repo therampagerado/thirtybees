@@ -82,6 +82,7 @@
   <tab id="DB_Backup" name="Backup database"/>
   <tab id="SQL_Manager" name="SQL Manager"/>
   <tab id="Logs" name="Log"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="Webservice"/>
   <tab id="Preferences_1" name="Seting"/>
   <tab id="Quick_Access" name="Akses cepat"/>

@@ -1,0 +1,500 @@
+<?php
+/**
+ * Copyright (C) 2017-2026 thirty bees
+ *
+ * @license Open Software License (OSL 3.0)
+ */
+
+namespace Thirtybees\Core\Security\AdminAuthorization;
+
+use Attachment;
+use Cart;
+use Combination;
+use Db;
+use DbQuery;
+use Image;
+use Order;
+use OrderDetail;
+use OrderInvoice;
+use OrderSlip;
+use Product;
+use ProductDownload;
+use Shop;
+use ShopGroup;
+use ShopUrl;
+use SupplyOrder;
+use Validate;
+use Warehouse;
+
+/**
+ * Loads request targets and translates them into authoritative shop scopes.
+ *
+ * No request identifier is treated as authorization evidence by itself. Each
+ * identifier is loaded, related identifiers must agree, and the active
+ * multistore context narrows the resulting target set.
+ */
+class AdminScopeResolver
+{
+    public function resolve(AdminRequestContext $context, string $resolver): AdminScopeResolution
+    {
+        $definition = AdminScopeResolverRegistry::getDefinition($resolver);
+        switch ($definition['strategy']) {
+            case 'context_shop':
+                return $this->resolveContext($context);
+            case 'shop':
+                return $this->resolveRequestedShop($context);
+            case 'shop_group':
+                return $this->resolveShopGroup($context);
+            case 'cart':
+                return $this->resolveCarts($context);
+            case 'product_or_image':
+                return $this->resolveProducts($context);
+            case 'product_download':
+                return $this->resolveDownloads($context);
+            case 'attachment_products':
+                return $this->resolveAttachments($context);
+            case 'order':
+                return $this->resolveOrders($context);
+            case 'order_or_supply_document':
+                return $this->resolveRelatedDocuments($context);
+            case 'supply_order_warehouse':
+                return $this->resolveSupplyOrders($context);
+        }
+        return AdminScopeResolution::unresolved('unsupported_scope_strategy');
+    }
+
+    private function resolveContext(AdminRequestContext $context): AdminScopeResolution
+    {
+        $type = (int)$context->getControllerMetadata('contextType', Shop::getContext());
+        if ($type === Shop::CONTEXT_SHOP) {
+            $shopId = (int)$context->getControllerMetadata('contextShopId', Shop::getContextShopID());
+            return $this->validObject(new Shop($shopId))
+                ? AdminScopeResolution::shops([$shopId])
+                : AdminScopeResolution::unresolved('invalid_context_shop');
+        }
+        if ($type === Shop::CONTEXT_GROUP) {
+            $groupId = (int)$context->getControllerMetadata('contextShopGroupId', Shop::getContextShopGroupID());
+            return $this->validObject(new ShopGroup($groupId))
+                ? AdminScopeResolution::shopGroups([$groupId])
+                : AdminScopeResolution::unresolved('invalid_context_shop_group');
+        }
+        if ($type !== Shop::CONTEXT_ALL) {
+            return AdminScopeResolution::unresolved('invalid_context_type');
+        }
+
+        $shopIds = array_map('intval', Shop::getShops(false, null, true));
+        return $shopIds
+            ? AdminScopeResolution::shops($shopIds)
+            : AdminScopeResolution::unresolved('no_context_shops');
+    }
+
+    private function resolveRequestedShop(AdminRequestContext $context): AdminScopeResolution
+    {
+        $shopIds = $this->requestIds($context, 'id_shop');
+        foreach ($this->requestIds($context, 'id_shop_url') as $shopUrlId) {
+            $shopUrl = new ShopUrl($shopUrlId);
+            if (!$this->validObject($shopUrl) || (int)$shopUrl->id_shop <= 0) {
+                return AdminScopeResolution::unresolved('invalid_shop_url');
+            }
+            $shopIds[] = (int)$shopUrl->id_shop;
+        }
+        if ($this->isTable($context, ['shop', 'shop_url'])) {
+            $shopIds = array_merge($shopIds, $this->selectedObjectIds($context));
+        }
+        $shopIds = $this->uniqueIds($shopIds);
+        if ($shopIds) {
+            foreach ($shopIds as $shopId) {
+                if (!$this->validObject(new Shop($shopId))) {
+                    return AdminScopeResolution::unresolved('invalid_requested_shop');
+                }
+            }
+            return $this->narrowShopsToContext($context, $shopIds);
+        }
+
+        $groupIds = $this->requestIds($context, 'id_shop_group');
+        if ($groupIds) {
+            foreach ($groupIds as $groupId) {
+                if (!$this->validObject(new ShopGroup($groupId))) {
+                    return AdminScopeResolution::unresolved('invalid_requested_shop_group');
+                }
+            }
+            return $this->narrowGroupsToContext($context, $groupIds);
+        }
+        return $this->resolveContext($context);
+    }
+
+    private function resolveShopGroup(AdminRequestContext $context): AdminScopeResolution
+    {
+        $groupIds = $this->requestIds($context, 'id_shop_group');
+        if ($this->isTable($context, ['shop_group'])) {
+            $groupIds = array_merge($groupIds, $this->selectedObjectIds($context));
+        }
+        $groupIds = $this->uniqueIds($groupIds);
+        if (!$groupIds) {
+            return $this->resolveContext($context);
+        }
+        foreach ($groupIds as $groupId) {
+            if (!$this->validObject(new ShopGroup($groupId))) {
+                return AdminScopeResolution::unresolved('invalid_shop_group');
+            }
+        }
+        return $this->narrowGroupsToContext($context, $groupIds);
+    }
+
+    private function resolveCarts(AdminRequestContext $context): AdminScopeResolution
+    {
+        $cartIds = $this->requestIds($context, 'id_cart');
+        if ($this->isTable($context, ['cart'])) {
+            $cartIds = array_merge($cartIds, $this->selectedObjectIds($context));
+        }
+        $cartIds = $this->uniqueIds($cartIds);
+        if (!$cartIds) {
+            return $this->resolveContext($context);
+        }
+
+        $shopIds = [];
+        foreach ($cartIds as $cartId) {
+            $cart = new Cart($cartId);
+            if (!$this->validObject($cart) || (int)$cart->id_shop <= 0) {
+                return AdminScopeResolution::unresolved('invalid_cart');
+            }
+            $shopIds[] = (int)$cart->id_shop;
+        }
+        return $this->narrowShopsToContext($context, $shopIds);
+    }
+
+    private function resolveProducts(AdminRequestContext $context): AdminScopeResolution
+    {
+        $directProductIds = $this->requestIds($context, 'id_product');
+        foreach ($this->requestIds($context, 'id_image') as $imageId) {
+            $image = new Image($imageId);
+            if (!$this->validObject($image) || (int)$image->id_product <= 0) {
+                return AdminScopeResolution::unresolved('invalid_product_image');
+            }
+            $directProductIds[] = (int)$image->id_product;
+        }
+        foreach ($this->requestIds($context, 'id_product_attribute') as $combinationId) {
+            $combination = new Combination($combinationId);
+            if (!$this->validObject($combination) || (int)$combination->id_product <= 0) {
+                return AdminScopeResolution::unresolved('invalid_product_combination');
+            }
+            $directProductIds[] = (int)$combination->id_product;
+        }
+        $directProductIds = $this->uniqueIds($directProductIds);
+        if (count($directProductIds) > 1) {
+            return AdminScopeResolution::unresolved('inconsistent_product_identifiers');
+        }
+
+        $productIds = $directProductIds;
+        if ($this->isTable($context, ['product'])) {
+            $productIds = array_merge($productIds, $this->selectedObjectIds($context));
+        }
+        return $productIds
+            ? $this->resolveProductShopIds($context, $productIds)
+            : $this->resolveContext($context);
+    }
+
+    private function resolveDownloads(AdminRequestContext $context): AdminScopeResolution
+    {
+        $productIds = $this->requestIds($context, 'id_product');
+        foreach ($this->requestIds($context, 'id_product_download') as $downloadId) {
+            $download = new ProductDownload($downloadId);
+            if (!$this->validObject($download) || (int)$download->id_product <= 0) {
+                return AdminScopeResolution::unresolved('invalid_product_download');
+            }
+            $productIds[] = (int)$download->id_product;
+        }
+        $productIds = $this->uniqueIds($productIds);
+        if (count($productIds) > 1) {
+            return AdminScopeResolution::unresolved('inconsistent_download_identifiers');
+        }
+        return $productIds
+            ? $this->resolveProductShopIds($context, $productIds)
+            : $this->resolveContext($context);
+    }
+
+    private function resolveAttachments(AdminRequestContext $context): AdminScopeResolution
+    {
+        $productIds = $this->requestIds($context, 'id_product');
+        $attachmentIds = $this->requestIds($context, 'id_attachment');
+        if ($this->isTable($context, ['attachment'])) {
+            $attachmentIds = array_merge($attachmentIds, $this->selectedObjectIds($context));
+        }
+        foreach ($this->uniqueIds($attachmentIds) as $attachmentId) {
+            $attachment = new Attachment($attachmentId);
+            if (!$this->validObject($attachment)) {
+                return AdminScopeResolution::unresolved('invalid_attachment');
+            }
+            $rows = Db::readOnly()->getArray(
+                (new DbQuery())
+                    ->select('`id_product`')
+                    ->from('product_attachment')
+                    ->where('`id_attachment` = '.(int)$attachmentId)
+            );
+            foreach ($rows as $row) {
+                $productIds[] = (int)$row['id_product'];
+            }
+        }
+        $productIds = $this->uniqueIds($productIds);
+        return $productIds
+            ? $this->resolveProductShopIds($context, $productIds)
+            : $this->resolveContext($context);
+    }
+
+    private function resolveOrders(AdminRequestContext $context): AdminScopeResolution
+    {
+        $directOrderIds = $this->resolveOrderReferenceIds($context);
+        if ($directOrderIds === false) {
+            return AdminScopeResolution::unresolved('invalid_order_reference');
+        }
+        if (count($directOrderIds) > 1) {
+            return AdminScopeResolution::unresolved('inconsistent_order_identifiers');
+        }
+        $orderIds = $directOrderIds;
+        if ($this->isTable($context, ['orders', 'order'])) {
+            $orderIds = array_merge($orderIds, $this->selectedObjectIds($context));
+        }
+        return $orderIds
+            ? $this->resolveOrderShopIds($context, $orderIds)
+            : $this->resolveContext($context);
+    }
+
+    private function resolveRelatedDocuments(AdminRequestContext $context): AdminScopeResolution
+    {
+        $orderIds = $this->resolveOrderReferenceIds($context, true);
+        if ($orderIds === false) {
+            return AdminScopeResolution::unresolved('invalid_related_order_reference');
+        }
+
+        $supplyOrderIds = $this->requestIds($context, 'id_supply_order');
+        if ($orderIds && $supplyOrderIds) {
+            return AdminScopeResolution::unresolved('mixed_document_identifiers');
+        }
+        if ($supplyOrderIds) {
+            return $this->resolveSupplyOrderIds($context, $supplyOrderIds, []);
+        }
+        if ($orderIds) {
+            return $this->resolveOrderShopIds($context, $orderIds);
+        }
+        return $this->resolveContext($context);
+    }
+
+    private function resolveSupplyOrders(AdminRequestContext $context): AdminScopeResolution
+    {
+        $supplyOrderIds = $this->requestIds($context, 'id_supply_order');
+        if ($this->isTable($context, ['supply_order'])) {
+            $supplyOrderIds = array_merge($supplyOrderIds, $this->selectedObjectIds($context));
+        }
+        return $this->resolveSupplyOrderIds(
+            $context,
+            $this->uniqueIds($supplyOrderIds),
+            $this->requestIds($context, 'id_warehouse')
+        );
+    }
+
+    /** @return int[]|false */
+    private function resolveOrderReferenceIds(AdminRequestContext $context, bool $includeDelivery = false)
+    {
+        $orderIds = $this->requestIds($context, 'id_order');
+        foreach ($this->requestIds($context, 'id_order_detail') as $detailId) {
+            $detail = new OrderDetail($detailId);
+            if (!$this->validObject($detail) || (int)$detail->id_order <= 0) {
+                return false;
+            }
+            $order = new Order((int)$detail->id_order);
+            if (!$this->validObject($order) || (int)$detail->id_shop !== (int)$order->id_shop) {
+                return false;
+            }
+            $orderIds[] = (int)$detail->id_order;
+        }
+        foreach ($this->requestIds($context, 'id_order_invoice') as $invoiceId) {
+            $invoice = new OrderInvoice($invoiceId);
+            if (!$this->validObject($invoice) || (int)$invoice->id_order <= 0) {
+                return false;
+            }
+            $orderIds[] = (int)$invoice->id_order;
+        }
+        foreach ($this->requestIds($context, 'id_order_slip') as $slipId) {
+            $slip = new OrderSlip($slipId);
+            if (!$this->validObject($slip) || (int)$slip->id_order <= 0) {
+                return false;
+            }
+            $orderIds[] = (int)$slip->id_order;
+        }
+        if ($includeDelivery) {
+            foreach ($this->requestIds($context, 'id_delivery') as $deliveryNumber) {
+                $rows = Db::readOnly()->getArray(
+                    (new DbQuery())
+                        ->select('`id_order`')
+                        ->from('orders')
+                        ->where('`delivery_number` = '.(int)$deliveryNumber)
+                );
+                if (!$rows) {
+                    return false;
+                }
+                foreach ($rows as $row) {
+                    $orderIds[] = (int)$row['id_order'];
+                }
+            }
+        }
+        return $this->uniqueIds($orderIds);
+    }
+
+    private function resolveOrderShopIds(AdminRequestContext $context, array $orderIds): AdminScopeResolution
+    {
+        $shopIds = [];
+        foreach ($this->uniqueIds($orderIds) as $orderId) {
+            $order = new Order($orderId);
+            if (!$this->validObject($order) || (int)$order->id_shop <= 0) {
+                return AdminScopeResolution::unresolved('invalid_order');
+            }
+            $shopIds[] = (int)$order->id_shop;
+        }
+        return $this->narrowShopsToContext($context, $shopIds);
+    }
+
+    private function resolveSupplyOrderIds(
+        AdminRequestContext $context,
+        array $supplyOrderIds,
+        array $warehouseIds
+    ): AdminScopeResolution {
+        foreach ($this->uniqueIds($supplyOrderIds) as $supplyOrderId) {
+            $supplyOrder = new SupplyOrder($supplyOrderId);
+            if (!$this->validObject($supplyOrder) || (int)$supplyOrder->id_warehouse <= 0) {
+                return AdminScopeResolution::unresolved('invalid_supply_order');
+            }
+            $warehouseIds[] = (int)$supplyOrder->id_warehouse;
+        }
+        $warehouseIds = $this->uniqueIds($warehouseIds);
+        if (!$warehouseIds) {
+            return $this->resolveContext($context);
+        }
+        if (count($warehouseIds) > 1 && $supplyOrderIds && $this->requestIds($context, 'id_warehouse')) {
+            return AdminScopeResolution::unresolved('inconsistent_supply_order_identifiers');
+        }
+
+        $shopIds = [];
+        foreach ($warehouseIds as $warehouseId) {
+            $warehouse = new Warehouse($warehouseId);
+            if (!$this->validObject($warehouse)) {
+                return AdminScopeResolution::unresolved('invalid_warehouse');
+            }
+            $shops = $warehouse->getShops();
+            if (!$shops) {
+                return AdminScopeResolution::unresolved('warehouse_without_shop');
+            }
+            foreach ($shops as $shop) {
+                $shopIds[] = (int)$shop['id_shop'];
+            }
+        }
+        return $this->narrowShopsToContext($context, $shopIds);
+    }
+
+    private function resolveProductShopIds(AdminRequestContext $context, array $productIds): AdminScopeResolution
+    {
+        $shopIds = [];
+        foreach ($this->uniqueIds($productIds) as $productId) {
+            if (!$this->validObject(new Product($productId))) {
+                return AdminScopeResolution::unresolved('invalid_product');
+            }
+            $rows = Product::getShopsByProduct($productId);
+            if (!$rows) {
+                return AdminScopeResolution::unresolved('product_without_shop');
+            }
+            $productShopIds = [];
+            foreach ($rows as $row) {
+                $productShopIds[] = (int)$row['id_shop'];
+            }
+            $narrowed = $this->narrowShopIds($context, $productShopIds);
+            if (!$narrowed) {
+                return AdminScopeResolution::unresolved('product_outside_context');
+            }
+            $shopIds = array_merge($shopIds, $narrowed);
+        }
+        return AdminScopeResolution::shops($shopIds);
+    }
+
+    private function narrowShopsToContext(AdminRequestContext $context, array $shopIds): AdminScopeResolution
+    {
+        $shopIds = $this->narrowShopIds($context, $shopIds);
+        return $shopIds
+            ? AdminScopeResolution::shops($shopIds)
+            : AdminScopeResolution::unresolved('scope_outside_context');
+    }
+
+    /** @return int[] */
+    private function narrowShopIds(AdminRequestContext $context, array $shopIds): array
+    {
+        $shopIds = $this->uniqueIds($shopIds);
+        $type = (int)$context->getControllerMetadata('contextType', Shop::getContext());
+        if ($type === Shop::CONTEXT_SHOP) {
+            $contextShopId = (int)$context->getControllerMetadata('contextShopId', Shop::getContextShopID());
+            return in_array($contextShopId, $shopIds, true) ? [$contextShopId] : [];
+        }
+        if ($type === Shop::CONTEXT_GROUP) {
+            $contextGroupId = (int)$context->getControllerMetadata('contextShopGroupId', Shop::getContextShopGroupID());
+            return array_values(array_filter($shopIds, static function ($shopId) use ($contextGroupId) {
+                $shop = new Shop((int)$shopId);
+                return Validate::isLoadedObject($shop) && (int)$shop->id_shop_group === $contextGroupId;
+            }));
+        }
+        return $type === Shop::CONTEXT_ALL ? $shopIds : [];
+    }
+
+    private function narrowGroupsToContext(AdminRequestContext $context, array $groupIds): AdminScopeResolution
+    {
+        $groupIds = $this->uniqueIds($groupIds);
+        $type = (int)$context->getControllerMetadata('contextType', Shop::getContext());
+        if ($type === Shop::CONTEXT_SHOP) {
+            $shopId = (int)$context->getControllerMetadata('contextShopId', Shop::getContextShopID());
+            $shop = new Shop($shopId);
+            $groupId = $this->validObject($shop) ? (int)$shop->id_shop_group : 0;
+            $groupIds = in_array($groupId, $groupIds, true) ? [$groupId] : [];
+        } elseif ($type === Shop::CONTEXT_GROUP) {
+            $groupId = (int)$context->getControllerMetadata('contextShopGroupId', Shop::getContextShopGroupID());
+            $groupIds = in_array($groupId, $groupIds, true) ? [$groupId] : [];
+        } elseif ($type !== Shop::CONTEXT_ALL) {
+            $groupIds = [];
+        }
+        return $groupIds
+            ? AdminScopeResolution::shopGroups($groupIds)
+            : AdminScopeResolution::unresolved('shop_group_outside_context');
+    }
+
+    /** @return int[] */
+    private function requestIds(AdminRequestContext $context, string $name): array
+    {
+        $value = $context->getRequestValue($name, []);
+        $values = is_array($value) ? $value : [$value];
+        return $this->uniqueIds($values);
+    }
+
+    /** @return int[] */
+    private function selectedObjectIds(AdminRequestContext $context): array
+    {
+        $ids = $context->getControllerMetadata('selectedObjectIds', []);
+        return is_array($ids) ? $this->uniqueIds($ids) : [];
+    }
+
+    private function isTable(AdminRequestContext $context, array $tables): bool
+    {
+        return in_array((string)$context->getControllerMetadata('table', ''), $tables, true);
+    }
+
+    /** @return int[] */
+    private function uniqueIds(array $ids): array
+    {
+        $result = [];
+        foreach ($ids as $id) {
+            if (is_scalar($id) && (int)$id > 0) {
+                $result[(int)$id] = (int)$id;
+            }
+        }
+        return array_values($result);
+    }
+
+    private function validObject($object): bool
+    {
+        return is_object($object) && Validate::isLoadedObject($object);
+    }
+}

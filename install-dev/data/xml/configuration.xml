@@ -711,5 +711,8 @@
     <configuration id="TB_IMAGE_CONVERSION" name="TB_IMAGE_CONVERSION">
       <value>0</value>
     </configuration>
+    <configuration id="TB_ADMIN_ACTION_AUTHORIZATION_MODE" name="TB_ADMIN_ACTION_AUTHORIZATION_MODE">
+      <value>audit</value>
+    </configuration>
   </entities>
 </entity_configuration>

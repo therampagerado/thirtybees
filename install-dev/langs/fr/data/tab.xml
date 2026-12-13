@@ -43,6 +43,7 @@
   <tab id="Localization_1" name="Localisation"/>
   <tab id="Login" name="Connexion"/>
   <tab id="Logs" name="Log"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Maintenance" name="Maintenance"/>
   <tab id="Manufacturers" name="Marques"/>
   <tab id="Menus" name="Menus"/>

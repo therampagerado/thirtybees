@@ -43,6 +43,7 @@
   <tab id="Localization_1" name="&#x110;&#x1ECB;a ph&#x1B0;&#x1A1;ng h&#xF3;a"/>
   <tab id="Login" name="&#x110;&#x103;ng nh&#x1EAD;p"/>
   <tab id="Logs" name="Logs"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Maintenance" name="B&#x1EA3;o tr&#xEC;"/>
   <tab id="Manufacturers" name="Nh&#xE0; s&#x1EA3;n xu&#x1EA5;t"/>
   <tab id="Menus" name="Menu"/>

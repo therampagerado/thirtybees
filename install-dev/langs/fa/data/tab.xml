@@ -82,6 +82,7 @@
   <tab id="DB_Backup" name="پشتیبان پایگاه داده"/>
   <tab id="SQL_Manager" name="مدیریت SQL"/>
   <tab id="Logs" name="گزارش‌ها"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="وب سرویس"/>
   <tab id="Preferences_1" name="تنظیمات"/>
   <tab id="Quick_Access" name="دسترسی سریع"/>

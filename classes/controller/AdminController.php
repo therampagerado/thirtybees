@@ -50,6 +50,15 @@ use Thirtybees\Core\ListView\Storage\ListViewStorage;
 use Thirtybees\Core\DependencyInjection\ServiceLocator;
 use Thirtybees\Core\Error\ErrorUtils;
 use Thirtybees\Core\Error\Response\JSendErrorResponse;
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationAudit;
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationCapabilities;
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationDecision;
+use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicy;
+use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicyRegistry;
+use Thirtybees\Core\Security\AdminAuthorization\AdminOperationResolver;
+use Thirtybees\Core\Security\AdminAuthorization\AdminRequestAuthorizer;
+use Thirtybees\Core\Security\AdminAuthorization\AdminRequestContext;
+use Thirtybees\Core\Security\AdminAuthorization\AdminRequestEnforcer;
 use GuzzleHttp\Client;
 
 /**
@@ -103,6 +112,8 @@ class AdminControllerCore extends Controller implements DatasetQuery
     public $className;
     /** @var array */
     public $tabAccess;
+    /** @var AdminAuthorizationDecision|null */
+    protected $centralAuthorizationDecision;
     /** @var int Tab id */
     public $id = -1;
     /** @var bool */
@@ -2128,7 +2139,8 @@ class AdminControllerCore extends Controller implements DatasetQuery
             return false;
         }
 
-        return true;
+        $decision = $this->enforceConfiguredAdminRequestAuthorization();
+        return $decision === null || $decision->isAllowed();
     }
 
     /**
@@ -3945,6 +3957,17 @@ class AdminControllerCore extends Controller implements DatasetQuery
      */
     public function initCursedPage()
     {
+        if ($this->centralAuthorizationDecision instanceof AdminAuthorizationDecision
+            && !$this->centralAuthorizationDecision->isAllowed()
+        ) {
+            http_response_code(403);
+            $this->context->smarty->assign(
+                'authorization_reason',
+                $this->centralAuthorizationDecision->getReason()
+            );
+            $this->layout = 'controllers/authorization/access_denied.tpl';
+            return;
+        }
         $this->layout = 'invalid_token.tpl';
     }
 
@@ -4131,6 +4154,16 @@ class AdminControllerCore extends Controller implements DatasetQuery
             $this->lite_display = true;
         }
 
+        // The base Controller invokes checkAccess() only after init(). Apply
+        // the staged central gate here as well, before ajaxPreProcess() and
+        // initProcess(), because both lifecycle stages can reach side effects.
+        $preDispatchDecision = $this->enforceConfiguredAdminRequestAuthorization();
+        if ($preDispatchDecision !== null && !$preDispatchDecision->isAllowed()) {
+            return;
+        }
+
+        $this->auditAdminRequestAuthorization();
+
         if ($this->ajax && method_exists($this, 'ajaxPreprocess')) {
             $this->ajaxPreProcess();
         }
@@ -4160,6 +4193,292 @@ class AdminControllerCore extends Controller implements DatasetQuery
         $this->initProcess();
         $this->initBreadcrumbs();
         $this->initModal();
+    }
+
+    /**
+     * Declarative policies for custom controller operations. The central
+     * registry supplies reviewed core policies; controllers can add or replace
+     * their own operation keys during migration.
+     *
+     * @return AdminOperationPolicy[]
+     */
+    protected function getAdminRequestAuthorizationPolicies(): array
+    {
+        return [];
+    }
+
+    /**
+     * Resolve the current operation and record compatibility diagnostics.
+     * This method is deliberately observational: its result does not alter
+     * dispatch, permissions, responses, or controller state.
+     *
+     * @return void
+     */
+    protected function auditAdminRequestAuthorization(): void
+    {
+        try {
+            $context = $this->createAdminRequestAuthorizationContext();
+            if ($this->isAdminRequestAuthorizationExempt($context)) {
+                return;
+            }
+            $resolver = new AdminOperationResolver();
+            $resolution = $resolver->resolve($context, $this->getEffectiveAdminRequestAuthorizationPolicies());
+            $audit = new AdminAuthorizationAudit();
+
+            $capabilities = AdminAuthorizationCapabilities::getState();
+            if (!empty($capabilities['globalPermissionEnforcement']) && $context->getEmployeeId() > 0) {
+                $mode = AdminRequestAuthorizer::getConfiguredMode();
+                if (!$this->shouldEnforceAdminRequestAuthorization($context, $mode)) {
+                    $employee = isset($this->context->employee) && $this->context->employee instanceof Employee
+                        ? $this->context->employee
+                        : null;
+                    $shadow = (new AdminRequestEnforcer())->enforce(
+                        $context,
+                        $resolution,
+                        $employee,
+                        $context->getRequestValue('token', ''),
+                        (string)$this->token
+                    );
+                    if (!$shadow->isAllowed()) {
+                        $audit->recordDecision(
+                            $context,
+                            $resolution,
+                            new AdminAuthorizationDecision(
+                                false,
+                                false,
+                                $shadow->getReason(),
+                                $mode,
+                                $shadow->getOperationKey(),
+                                $mode === AdminRequestAuthorizer::MODE_AUDIT
+                                    || ($mode === AdminRequestAuthorizer::MODE_CORE_STRICT
+                                        && $context->getOrigin() === AdminRequestContext::ORIGIN_THIRD_PARTY_MODULE)
+                            )
+                        );
+                    }
+                }
+            } else {
+                $decision = (new AdminRequestAuthorizer())->assess($context, $resolution);
+                $audit->recordDecision($context, $resolution, $decision);
+            }
+
+            $runMethod = new ReflectionMethod($this, 'run');
+            $audit->recordRunOverride($context, $runMethod->getDeclaringClass()->getName());
+        } catch (Throwable $e) {
+            // Audit-only compatibility instrumentation must not change the
+            // behavior of existing controllers or third-party modules.
+        }
+    }
+
+    /**
+     * Merge reviewed framework policies with controller-local declarations.
+     * Controller declarations replace the matching framework operation key but
+     * cannot remove coverage for unrelated handlers.
+     *
+     * @return AdminOperationPolicy[]
+     */
+    protected function getEffectiveAdminRequestAuthorizationPolicies(): array
+    {
+        $policies = [];
+        foreach (array_merge(
+            AdminOperationPolicyRegistry::getPolicies(get_class($this)),
+            $this->getAdminRequestAuthorizationPolicies()
+        ) as $policy) {
+            if (!$policy instanceof AdminOperationPolicy) {
+                throw new InvalidArgumentException('Admin authorization policies must be AdminOperationPolicy objects');
+            }
+            $policies[$policy->getKey()] = $policy;
+        }
+        return array_values($policies);
+    }
+
+    /**
+     * Fail-closed authorization for controllers that explicitly opt into the
+     * new boundary. This does not consult tabAccess or invoke a legacy
+     * compatibility fallback.
+     *
+     * @return AdminAuthorizationDecision
+     */
+    protected function enforceAdminRequestAuthorization(): AdminAuthorizationDecision
+    {
+        $context = $this->createAdminRequestAuthorizationContext();
+        $resolution = (new AdminOperationResolver())->resolve(
+            $context,
+            $this->getEffectiveAdminRequestAuthorizationPolicies()
+        );
+        $employee = isset($this->context->employee) && $this->context->employee instanceof Employee
+            ? $this->context->employee
+            : null;
+        $decision = (new AdminRequestEnforcer())->enforce(
+            $context,
+            $resolution,
+            $employee,
+            $context->getRequestValue('token', ''),
+            (string)$this->token
+        );
+        (new AdminAuthorizationAudit())->recordDecision($context, $resolution, $decision);
+        return $decision;
+    }
+
+    /**
+     * Applies the rollout mode to existing controllers. This gate is additive
+     * during migration: legacy controller checks still run, but cannot make a
+     * denial by this gate pass.
+     *
+     * @return AdminAuthorizationDecision|null
+     */
+    protected function enforceConfiguredAdminRequestAuthorization(): ?AdminAuthorizationDecision
+    {
+        $mode = AdminRequestAuthorizer::getConfiguredMode();
+        if ($mode === AdminRequestAuthorizer::MODE_AUDIT) {
+            return null;
+        }
+        if ($this->centralAuthorizationDecision instanceof AdminAuthorizationDecision) {
+            return $this->centralAuthorizationDecision;
+        }
+
+        try {
+            $context = $this->createAdminRequestAuthorizationContext();
+            if ($this->isAdminRequestAuthorizationExempt($context)) {
+                return null;
+            }
+            if (!$this->shouldEnforceAdminRequestAuthorization($context, $mode)) {
+                return null;
+            }
+            $resolution = (new AdminOperationResolver())->resolve(
+                $context,
+                $this->getEffectiveAdminRequestAuthorizationPolicies()
+            );
+            $employee = isset($this->context->employee) && $this->context->employee instanceof Employee
+                ? $this->context->employee
+                : null;
+            $this->centralAuthorizationDecision = (new AdminRequestEnforcer())->enforce(
+                $context,
+                $resolution,
+                $employee,
+                $context->getRequestValue('token', ''),
+                (string)$this->token
+            );
+            (new AdminAuthorizationAudit())->recordDecision(
+                $context,
+                $resolution,
+                $this->centralAuthorizationDecision
+            );
+            return $this->centralAuthorizationDecision;
+        } catch (Throwable $e) {
+            $this->centralAuthorizationDecision = new AdminAuthorizationDecision(
+                false,
+                true,
+                AdminAuthorizationDecision::DENY_UNKNOWN_OPERATION,
+                $mode,
+                'authorization:internal-error'
+            );
+            return $this->centralAuthorizationDecision;
+        }
+    }
+
+    private function shouldEnforceAdminRequestAuthorization(AdminRequestContext $context, string $mode): bool
+    {
+        if ($mode === AdminRequestAuthorizer::MODE_STRICT) {
+            return true;
+        }
+        return $mode === AdminRequestAuthorizer::MODE_CORE_STRICT
+            && in_array(
+                $context->getOrigin(),
+                [AdminRequestContext::ORIGIN_CORE, AdminRequestContext::ORIGIN_BUNDLED_MODULE],
+                true
+            );
+    }
+
+    /**
+     * Public login and not-found routing must remain reachable without a
+     * pre-existing employee authorization decision. Keep this list minimal;
+     * all other exceptions require an explicit operation policy.
+     */
+    private function isAdminRequestAuthorizationExempt(AdminRequestContext $context): bool
+    {
+        return in_array($context->getControllerName(), ['AdminLogin', 'AdminNotFound'], true);
+    }
+
+    /**
+     * @return AdminRequestContext
+     */
+    protected function createAdminRequestAuthorizationContext(): AdminRequestContext
+    {
+        $moduleName = null;
+        $origin = AdminRequestContext::ORIGIN_CORE;
+        if ($this->controller_type === 'moduleadmin') {
+            if (isset($this->module) && is_object($this->module) && isset($this->module->name)) {
+                $moduleName = (string)$this->module->name;
+            }
+            $origin = (
+                AdminOperationPolicyRegistry::isBundledController(get_class($this))
+                || ($moduleName !== null && AdminOperationPolicyRegistry::isBundledModule($moduleName))
+            )
+                ? AdminRequestContext::ORIGIN_BUNDLED_MODULE
+                : AdminRequestContext::ORIGIN_THIRD_PARTY_MODULE;
+        }
+
+        $employeeId = 0;
+        $profileId = 0;
+        if (isset($this->context->employee)) {
+            $employeeId = (int)$this->context->employee->id;
+            $profileId = (int)$this->context->employee->id_profile;
+        }
+
+        $table = (string)$this->table;
+        $listId = isset($this->list_id)
+            ? (string)$this->list_id
+            : ($table !== '' ? $table : strtolower(get_class($this)));
+        $identifier = (string)$this->identifier;
+        $requestedAction = AdminOperationResolver::normalizeAction(Tools::getValue('action', ''));
+        $bulkActions = ['enableSelection', 'disableSelection'];
+        if (is_array($this->bulk_actions)) {
+            $bulkActions = array_values(array_unique(array_merge($bulkActions, array_keys($this->bulk_actions))));
+        }
+        $selectedObjectIds = [];
+        foreach (array_unique([$table.'Box', $listId.'Box']) as $selectionKey) {
+            if ($selectionKey === 'Box') {
+                continue;
+            }
+            $selected = Tools::getValue($selectionKey, []);
+            foreach (is_array($selected) ? $selected : [$selected] as $selectedId) {
+                if (is_scalar($selectedId) && (int)$selectedId > 0) {
+                    $selectedObjectIds[(int)$selectedId] = (int)$selectedId;
+                }
+            }
+        }
+
+        return new AdminRequestContext(
+            get_class($this),
+            (string)$this->controller_name,
+            (string)$this->controller_type,
+            $moduleName,
+            $origin,
+            Tools::getRequestMethod(),
+            (bool)$this->ajax,
+            $employeeId,
+            $profileId,
+            is_array($_GET) ? $_GET : [],
+            is_array($_POST) ? $_POST : [],
+            [
+                'table' => $table,
+                'listId' => $listId,
+                'identifier' => $identifier,
+                'objectId' => $identifier !== '' ? Tools::getIntValue($identifier) : 0,
+                'requiredDatabase' => (bool)$this->required_database,
+                'bulkActions' => $bulkActions,
+                'hasProcessAction' => $requestedAction !== ''
+                    && method_exists($this, 'process'.ucfirst($requestedAction)),
+                'hasAjaxAction' => $requestedAction !== ''
+                    && method_exists($this, 'ajaxProcess'.$requestedAction),
+                'hasDefaultAjaxAction' => method_exists($this, 'ajaxProcess'),
+                'selectedObjectIds' => array_values($selectedObjectIds),
+                'contextType' => Shop::getContext(),
+                'contextShopId' => (int)Shop::getContextShopID(),
+                'contextShopGroupId' => (int)Shop::getContextShopGroupID(),
+                'defaultScope' => AdminOperationPolicyRegistry::getDefaultScope(get_class($this)),
+            ]
+        );
     }
 
     /**

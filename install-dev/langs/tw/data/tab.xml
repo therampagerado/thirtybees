@@ -86,6 +86,7 @@
   <tab id="DB_Backup" name="資料庫備份"/>
   <tab id="SQL_Manager" name="SQL 管理器"/>
   <tab id="Logs" name="記錄"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="網頁服務"/>
   <tab id="Preferences_1" name="偏好設定"/>
   <tab id="Quick_Access" name="快速存取"/>

@@ -82,6 +82,7 @@
   <tab id="DB_Backup" name="גיבוי מסד נתונים"/>
   <tab id="SQL_Manager" name="ניהול SQL"/>
   <tab id="Logs" name="קובצי לוג"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="שירות רשת"/>
   <tab id="Preferences_1" name="העדפות"/>
   <tab id="Quick_Access" name="גישה מהירה"/>

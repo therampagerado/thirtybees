@@ -106,4 +106,5 @@
   <tab id="CustomerMerge" name="Merge customers"/>
   <tab id="SystemNotifications" name="System notifications"/>
   <tab id="StoreCredits" name="Store credits"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
 </entity_tab>

@@ -82,6 +82,7 @@
   <tab id="DB_Backup" name="Creare backup pentru baza de date"/>
   <tab id="SQL_Manager" name="Administrare SQL"/>
   <tab id="Logs" name="Jurnale"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="Servicii web"/>
   <tab id="Preferences_1" name="Preferințe"/>
   <tab id="Quick_Access" name="Access rapid"/>

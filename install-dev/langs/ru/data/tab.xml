@@ -45,6 +45,7 @@
   <tab id="Localization_1" name="Локализация"/>
   <tab id="Login" name="Логин"/>
   <tab id="Logs" name="Журналы"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Maintenance" name="Обслуживание"/>
   <tab id="Manufacturers" name="производители"/>
   <tab id="Menus" name="Закладки"/>

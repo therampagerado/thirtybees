@@ -82,6 +82,7 @@
   <tab id="DB_Backup" name="DB atsarg. kopija"/>
   <tab id="SQL_Manager" name="SQL valdymas"/>
   <tab id="Logs" name="Įvykių žurnalas"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="Webservice'as"/>
   <tab id="Preferences_1" name="Nustatymai"/>
   <tab id="Quick_Access" name="Greita prieiga"/>

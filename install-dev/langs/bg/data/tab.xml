@@ -82,6 +82,7 @@
   <tab id="DB_Backup" name="Архив на БД"/>
   <tab id="SQL_Manager" name="SQL мениджър"/>
   <tab id="Logs" name="Логове"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="Уеб-обслужване"/>
   <tab id="Preferences_1" name="Предпочитания"/>
   <tab id="Quick_Access" name="Бърз достъп"/>

@@ -82,6 +82,7 @@
   <tab id="DB_Backup" name="Varnostna kopija podatkovne baze"/>
   <tab id="SQL_Manager" name="SQL upravitelj"/>
   <tab id="Logs" name="Dnevniki"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="Spletna storitev"/>
   <tab id="Preferences_1" name="Nastavitve"/>
   <tab id="Quick_Access" name="Hitri dostop"/>

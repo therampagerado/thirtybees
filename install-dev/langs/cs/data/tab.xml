@@ -82,6 +82,7 @@
   <tab id="DB_Backup" name="Záloha DB"/>
   <tab id="SQL_Manager" name="SQL manažer"/>
   <tab id="Logs" name="Logy"/>
+  <tab id="Back_Office_Authorization" name="Back-office authorization"/>
   <tab id="Webservice" name="Webservice"/>
   <tab id="Preferences_1" name="Konfigurace"/>
   <tab id="Quick_Access" name="Rychlý přístup"/>
