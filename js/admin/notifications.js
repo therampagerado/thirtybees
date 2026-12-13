@@ -28,7 +28,7 @@
  *  PrestaShop is an internationally registered trademark & property of PrestaShop SA
  */
 
-/* global window, $, moment, autorefresh_notifications, full_language_code */
+/* global window, $, moment, autorefresh_notifications, full_language_code, adminEndpointUrl */
 
 $(document).ready(function () {
   // set up notification click handler
@@ -36,9 +36,8 @@ $(document).ready(function () {
     var parent = $(this).parent();
     var idWrapper = parent.attr('id');
     $.post(
-      'ajax.php',
+      adminEndpointUrl + '&ajax=1&action=MarkNotificationsRead',
       {
-        markNotificationsRead: 1,
         type: parent.data('type'),
         lastId: parent.data('lastId'),
       },
@@ -64,13 +63,11 @@ function updateNotifications() {
   $.ajax({
     type: 'POST',
     headers: { 'cache-control': 'no-cache' },
-    url: 'ajax.php?rand=' + new Date().getTime(),
+    url: adminEndpointUrl + '&ajax=1&action=Notifications&rand=' + new Date().getTime(),
     async: true,
     cache: false,
     dataType: 'json',
-    data: {
-      getNotifications: '1'
-    },
+    data: {},
     success: function (json) {
       if (json) {
         // Set moment language

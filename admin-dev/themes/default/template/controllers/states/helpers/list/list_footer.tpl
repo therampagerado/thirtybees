@@ -180,8 +180,8 @@
     if (!loaded) {
       $.ajax({
         type: 'POST',
-        url: 'ajax.php',
-        data: 'getZones=true&token={$token|escape:'html':'UTF-8'}',
+        url: adminEndpointUrl + '&ajax=1&action=StateZones',
+        data: {},
         async: true,
         cache: false,
         dataType: 'json',

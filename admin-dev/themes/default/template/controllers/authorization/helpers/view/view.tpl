@@ -64,6 +64,7 @@
           <tr><th>{l s='Effective mode'}</th><td><span class="badge">{$authorization_mode.effectiveMode|escape:'html':'UTF-8'}</span></td></tr>
           <tr><th>{l s='Core issues'}</th><td><span class="badge {if $authorization_readiness.coreIssueCount}badge-warning{else}badge-success{/if}">{$authorization_readiness.coreIssueCount|intval}</span></td></tr>
           <tr><th>{l s='Third-party issues'}</th><td><span class="badge {if $authorization_readiness.thirdPartyIssueCount}badge-warning{else}badge-success{/if}">{$authorization_readiness.thirdPartyIssueCount|intval}</span></td></tr>
+          <tr><th>{l s='Legacy endpoint callers'}</th><td><span class="badge {if $authorization_readiness.legacyEndpointRows}badge-warning{else}badge-success{/if}">{$authorization_readiness.legacyEndpointRows|intval}</span> <span class="text-muted">({$authorization_readiness.legacyEndpointHits|intval} {l s='hits'})</span></td></tr>
           <tr><th>{l s='Core enforcement'}</th><td>{if $authorization_readiness.coreEnforcementReady}<span class="label label-success">{l s='Ready'}</span>{else}<span class="label label-warning">{l s='Not ready'}</span>{/if}</td></tr>
           <tr><th>{l s='Full enforcement'}</th><td>{if $authorization_readiness.fullEnforcementReady}<span class="label label-success">{l s='Ready'}</span>{else}<span class="label label-warning">{l s='Not ready'}</span>{/if}</td></tr>
           <tr><th>{l s='Deferred direct endpoints'}</th><td>{$authorization_readiness.deferredDirectEndpoints|count|intval}</td></tr>
@@ -80,6 +81,17 @@
     <div class="alert alert-warning">{l s='The structured authorization event table is not installed yet. Run the core database upgrade, then reload this page.'}</div>
   {elseif $authorization_event_list}
     {$authorization_event_list}
+    <form method="post" action="{$authorization_form_action|escape:'html':'UTF-8'}" class="form-inline">
+      <input type="hidden" name="token" value="{$authorization_token|escape:'html':'UTF-8'}">
+      <label class="checkbox-inline">
+        <input type="checkbox" name="confirmResetAdminAuthorizationObservations" value="1">
+        {l s='I reviewed this report. Clear it and start a fresh observation period.'}
+      </label>
+      <button type="submit" name="submitResetAdminAuthorizationObservations" class="btn btn-default pull-right">
+        <i class="icon-refresh"></i> {l s='Start fresh observation period'}
+      </button>
+      <div class="clearfix"></div>
+    </form>
   {else}
     <div class="alert alert-success">{l s='No findings were recorded for the current authorization policy.'}</div>
   {/if}

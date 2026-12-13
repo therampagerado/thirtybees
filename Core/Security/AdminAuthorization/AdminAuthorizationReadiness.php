@@ -33,7 +33,8 @@ class AdminAuthorizationReadiness
         $summary['coreIssueCount'] = $summary['coreUnknown']
             + $summary['coreAmbiguous']
             + $summary['coreMethodMismatch']
-            + $summary['coreUnresolvedScope'];
+            + $summary['coreUnresolvedScope']
+            + $summary['legacyEndpointRows'];
         $summary['thirdPartyIssueCount'] = $summary['thirdPartyUnknown']
             + $summary['thirdPartyAmbiguous']
             + $summary['thirdPartyMethodMismatch']

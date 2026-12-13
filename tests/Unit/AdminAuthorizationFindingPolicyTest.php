@@ -12,6 +12,9 @@ use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicy;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicyRegistry;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationResolver;
 use Thirtybees\Core\Security\AdminAuthorization\AdminRequestContext;
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationCapabilities;
+use Thirtybees\Core\Security\AdminAuthorization\AdminLegacyEndpointGuard;
+use Thirtybees\Core\Security\AdminAuthorization\AdminRequestAuthorizer;
 
 class AdminAuthorizationFindingPolicyTest extends Unit
 {
@@ -196,19 +199,63 @@ class AdminAuthorizationFindingPolicyTest extends Unit
     }
 
     /** @return void */
-    public function testLegacyDirectEndpointsRemainExplicitlyDeferredToPackageFour()
+    public function testLegacyDirectEndpointsAreCoveredByPackageFour()
     {
-        $this->assertSame(
-            [
-                'admin-dev/ajax.php',
-                'admin-dev/displayImage.php',
-                'admin-dev/drawer.php',
-                'admin-dev/get-file-admin.php',
-                'admin-dev/grider.php',
-                'admin-dev/pdf.php',
-            ],
-            AdminOperationPolicyRegistry::getDeferredDirectEndpoints()
-        );
+        $this->assertSame([], AdminOperationPolicyRegistry::getDeferredDirectEndpoints());
+        $this->assertTrue(AdminAuthorizationCapabilities::getState()['directEndpointEnforcement']);
+    }
+
+    /** @return void */
+    public function testLegacyEndpointGuardOnlyAllowsObserveMode()
+    {
+        $this->assertTrue(AdminLegacyEndpointGuard::allowsLegacyExecution(AdminRequestAuthorizer::MODE_AUDIT));
+        $this->assertFalse(AdminLegacyEndpointGuard::allowsLegacyExecution(AdminRequestAuthorizer::MODE_CORE_STRICT));
+        $this->assertFalse(AdminLegacyEndpointGuard::allowsLegacyExecution(AdminRequestAuthorizer::MODE_STRICT));
+    }
+
+    /** @return void */
+    public function testEveryLegacyEndpointInvokesGuardBeforeItsHistoricalSink()
+    {
+        $sinks = [
+            'admin-dev/ajax.php' => '$conn = Db::readOnly();',
+            'admin-dev/displayImage.php' => 'file_exists(_PS_UPLOAD_DIR_.$_GET[\'img\'])',
+            'admin-dev/drawer.php' => '$module = Tools::getValue(\'module\');',
+            'admin-dev/get-file-admin.php' => '$controller = new GetFileController();',
+            'admin-dev/grider.php' => '$module = Tools::getValue(\'module\');',
+            'admin-dev/pdf.php' => '$pdf_controller = new AdminPdfController();',
+        ];
+        foreach ($sinks as $file => $sink) {
+            $source = file_get_contents(_PS_ROOT_DIR_.'/'.$file);
+            $guard = strpos($source, 'AdminLegacyEndpointGuard::enter(');
+            $historicalSink = strpos($source, $sink);
+            $this->assertNotFalse($guard, $file.' lacks the central legacy endpoint guard');
+            $this->assertNotFalse($historicalSink, $file.' historical sink changed unexpectedly');
+            $this->assertLessThan($historicalSink, $guard, $file.' guard must run before its sink');
+        }
+    }
+
+    /** @return void */
+    public function testRoutedEndpointUsesOnlyNewAuthorizationGate()
+    {
+        $definitions = AdminOperationPolicyRegistry::getDefinitions('AdminEndpointController');
+        $this->assertNotEmpty($definitions);
+        $this->assertPolicy('AdminEndpointController', 'process:downloadproductfile', AdminOperationPolicy::PERMISSION_VIEW, 'download_shop');
+        $this->assertPolicy('AdminEndpointController', 'process:downloadordercustomization', AdminOperationPolicy::PERMISSION_VIEW, 'customization_file_shop');
+        $this->assertPolicy('AdminEndpointController', 'ajax:marknotificationsread', AdminOperationPolicy::PERMISSION_SELF);
+
+        $source = file_get_contents(_PS_ROOT_DIR_.'/controllers/admin/AdminEndpointController.php');
+        $executable = '';
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+            $executable .= is_array($token) ? $token[1] : $token;
+        }
+        $this->assertStringContainsString('enforceAdminRequestAuthorization(', $executable);
+        $this->assertStringNotContainsString('$this->tabAccess', $executable);
+        $this->assertStringNotContainsString('parent::checkAccess(', $executable);
+        $this->assertStringNotContainsString('parent::viewAccess(', $executable);
+        $this->assertStringNotContainsString('parent::postProcess(', $executable);
     }
 
     /** @return void */

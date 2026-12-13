@@ -107,6 +107,11 @@ class AdminRequestEnforcer
         if ($permission === AdminOperationPolicy::PERMISSION_SUPER_ADMIN) {
             return $employee->isSuperAdmin();
         }
+        if ($permission === AdminOperationPolicy::PERMISSION_SELF) {
+            // Reserved for operations whose implementation can only read or
+            // mutate the authenticated employee's own state.
+            return (int)$employee->id > 0;
+        }
 
         try {
             return $employee->hasAccess($resourceClass, $permission);

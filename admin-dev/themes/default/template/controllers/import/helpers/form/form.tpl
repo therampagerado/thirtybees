@@ -625,9 +625,8 @@
 			$("#entitie").html($("#entity > option:selected").text().toLowerCase());
 
 			$.ajax({
-				url: 'ajax.php',
+				url: adminEndpointUrl + '&ajax=1&action=ImportFields',
 				data: {
-					getAvailableFields:1,
 					entity: entityType
 				},
 				dataType: 'json',

@@ -28,6 +28,10 @@ class AdminScopeResolverRegistry
             'strategy' => 'context_shop',
             'parameters' => [],
         ],
+        'customization_file_shop' => [
+            'strategy' => 'customization_file',
+            'parameters' => ['id_customization', 'customization_index', 'id_cart', 'id_order', 'id_order_return'],
+        ],
         'download_shop' => [
             'strategy' => 'product_download',
             'parameters' => ['id_product_download', 'id_product'],

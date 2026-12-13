@@ -39,6 +39,7 @@ class AdminOperationPolicyRegistry
         'AdminAuthorizationController' => [
             ['handler' => 'postProcess', 'key' => 'view:list', 'permissions' => ['super_admin'], 'resource' => 'AdminAuthorizationController', 'mutates' => false, 'methods' => ['GET'], 'tokenRequired' => false, 'scope' => null, 'triggers' => []],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.changemode', 'permissions' => ['super_admin'], 'resource' => 'AdminAuthorizationController', 'mutates' => true, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitAdminAuthorizationMode']],
+            ['handler' => 'postProcess', 'key' => 'handler:postprocess.resetobservations', 'permissions' => ['super_admin'], 'resource' => 'AdminAuthorizationController', 'mutates' => true, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitResetAdminAuthorizationObservations']],
         ],
         'AdminAttachmentsController' => [
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.add', 'permissions' => ['add'], 'resource' => 'AdminAttachmentsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'attachment_shop', 'triggers' => ['submit:submitAdd']],
@@ -260,6 +261,28 @@ class AdminOperationPolicyRegistry
             ['handler' => 'processDelete', 'key' => 'process:delete', 'permissions' => ['delete'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:delete']],
             ['handler' => 'processSave', 'key' => 'process:save', 'permissions' => ['edit'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:save']],
             ['handler' => 'processStatus', 'key' => 'process:status', 'permissions' => ['edit'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:status']],
+        ],
+        'AdminEndpointController' => [
+            ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['self'], 'resource' => 'AdminEndpointController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+            ['handler' => 'postProcess', 'key' => 'handler:postprocess', 'permissions' => ['self'], 'resource' => 'AdminEndpointController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+            ['handler' => 'ajaxProcessReferrerProduct', 'key' => 'ajax:referrerproduct', 'permissions' => ['view'], 'resource' => 'AdminReferrersController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:referrerproduct']],
+            ['handler' => 'ajaxProcessReferrerProducts', 'key' => 'ajax:referrerproducts', 'permissions' => ['view'], 'resource' => 'AdminReferrersController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:referrerproducts']],
+            ['handler' => 'ajaxProcessImportFields', 'key' => 'ajax:importfields', 'permissions' => ['view'], 'resource' => 'AdminImportController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:importfields']],
+            ['handler' => 'ajaxProcessProductPackItems', 'key' => 'ajax:productpackitems', 'permissions' => ['view'], 'resource' => 'AdminProductsController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:productpackitems']],
+            ['handler' => 'ajaxProcessCategoryChildren', 'key' => 'ajax:categorychildren', 'permissions' => ['view'], 'resource' => 'AdminCategoriesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:categorychildren']],
+            ['handler' => 'ajaxProcessNotifications', 'key' => 'ajax:notifications', 'permissions' => ['view'], 'resource' => 'AdminDashboardController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:notifications']],
+            ['handler' => 'ajaxProcessMarkNotificationsRead', 'key' => 'ajax:marknotificationsread', 'permissions' => ['self'], 'resource' => 'AdminEndpointController', 'mutates' => true, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:marknotificationsread']],
+            ['handler' => 'ajaxProcessCategorySearch', 'key' => 'ajax:categorysearch', 'permissions' => ['view'], 'resource' => 'AdminCategoriesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:categorysearch']],
+            ['handler' => 'ajaxProcessCategoryParents', 'key' => 'ajax:categoryparents', 'permissions' => ['view'], 'resource' => 'AdminCategoriesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:categoryparents']],
+            ['handler' => 'ajaxProcessCountryZones', 'key' => 'ajax:countryzones', 'permissions' => ['view'], 'resource' => 'AdminCountriesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:countryzones']],
+            ['handler' => 'ajaxProcessStateZones', 'key' => 'ajax:statezones', 'permissions' => ['view'], 'resource' => 'AdminStatesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:statezones']],
+            ['handler' => 'ajaxProcessEmailHtml', 'key' => 'ajax:emailhtml', 'permissions' => ['view'], 'resource' => 'AdminTranslationsController', 'mutates' => false, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:emailhtml']],
+            ['handler' => 'ajaxProcessRenderStatsGraph', 'key' => 'ajax:renderstatsgraph', 'permissions' => ['view'], 'resource' => 'AdminStatsTabController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:renderstatsgraph']],
+            ['handler' => 'ajaxProcessRenderStatsGrid', 'key' => 'ajax:renderstatsgrid', 'permissions' => ['view'], 'resource' => 'AdminStatsTabController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:renderstatsgrid']],
+            ['handler' => 'processDownloadProductFile', 'key' => 'process:downloadproductfile', 'permissions' => ['view'], 'resource' => 'AdminProductsController', 'mutates' => false, 'methods' => ['GET'], 'tokenRequired' => true, 'scope' => 'download_shop', 'triggers' => ['action:downloadproductfile']],
+            ['handler' => 'processDownloadOrderCustomization', 'key' => 'process:downloadordercustomization', 'permissions' => ['view'], 'resource' => 'AdminOrdersController', 'mutates' => false, 'methods' => ['GET'], 'tokenRequired' => true, 'scope' => 'customization_file_shop', 'triggers' => ['action:downloadordercustomization']],
+            ['handler' => 'processDownloadCartCustomization', 'key' => 'process:downloadcartcustomization', 'permissions' => ['view'], 'resource' => 'AdminCartsController', 'mutates' => false, 'methods' => ['GET'], 'tokenRequired' => true, 'scope' => 'customization_file_shop', 'triggers' => ['action:downloadcartcustomization']],
+            ['handler' => 'processDownloadReturnCustomization', 'key' => 'process:downloadreturncustomization', 'permissions' => ['view'], 'resource' => 'AdminReturnController', 'mutates' => false, 'methods' => ['GET'], 'tokenRequired' => true, 'scope' => 'customization_file_shop', 'triggers' => ['action:downloadreturncustomization']],
         ],
         'AdminFeaturesController' => [
             ['handler' => 'ajaxProcessSetAllowMultipleValuesFeature', 'key' => 'ajax:setallowmultiplevaluesfeature', 'permissions' => ['edit'], 'resource' => 'AdminFeaturesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:setallowmultiplevaluesfeature']],
@@ -631,14 +654,7 @@ class AdminOperationPolicyRegistry
         'htmlblock',
     ];
 
-    const DEFERRED_DIRECT_ENDPOINTS = [
-        'admin-dev/ajax.php',
-        'admin-dev/displayImage.php',
-        'admin-dev/drawer.php',
-        'admin-dev/get-file-admin.php',
-        'admin-dev/grider.php',
-        'admin-dev/pdf.php',
-    ];
+    const DEFERRED_DIRECT_ENDPOINTS = [];
 
     /**
      * @param string $controllerClass

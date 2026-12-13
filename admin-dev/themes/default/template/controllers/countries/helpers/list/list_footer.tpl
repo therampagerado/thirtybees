@@ -174,8 +174,8 @@
       $.ajax({
         type: 'POST',
         headers: { "cache-control": "no-cache" },
-        url: 'ajax.php?rand=' + new Date().getTime(),
-        data: 'getZones=true&token={$token|escape:'html':'UTF-8'}',
+        url: adminEndpointUrl + '&ajax=1&action=CountryZones&rand=' + new Date().getTime(),
+        data: {},
         async: true,
         cache: false,
         dataType: 'json',

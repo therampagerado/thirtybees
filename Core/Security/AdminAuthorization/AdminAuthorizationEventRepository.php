@@ -114,6 +114,8 @@ class AdminAuthorizationEventRepository
             'thirdPartyMethodMismatch' => 0,
             'coreUnresolvedScope' => 0,
             'thirdPartyUnresolvedScope' => 0,
+            'legacyEndpointRows' => 0,
+            'legacyEndpointHits' => 0,
             'runOverrides' => 0,
         ];
         if (!$this->isAvailable()) {
@@ -134,6 +136,8 @@ class AdminAuthorizationEventRepository
                 ."COALESCE(SUM(`reason` = 'deny_method' AND $isThirdParty), 0) AS `thirdPartyMethodMismatch`, "
                 ."COALESCE(SUM(`reason` = 'deny_scope_unresolved' AND $isCore), 0) AS `coreUnresolvedScope`, "
                 ."COALESCE(SUM(`reason` = 'deny_scope_unresolved' AND $isThirdParty), 0) AS `thirdPartyUnresolvedScope`, "
+                ."COALESCE(SUM(`reason` = 'legacy_direct_endpoint'), 0) AS `legacyEndpointRows`, "
+                ."COALESCE(SUM(IF(`reason` = 'legacy_direct_endpoint', `hit_count`, 0)), 0) AS `legacyEndpointHits`, "
                 ."COALESCE(SUM(`event` = 'controller_run_override'), 0) AS `runOverrides` "
                 .'FROM `'._DB_PREFIX_.'admin_authorization_event` '
                 ."WHERE `policy_fingerprint` = '".pSQL($fingerprint)."'"
@@ -165,11 +169,30 @@ class AdminAuthorizationEventRepository
                 .'`first_seen` AS `firstSeen`, `last_seen` AS `lastSeen` '
                 .'FROM `'._DB_PREFIX_.'admin_authorization_event` '
                 ."WHERE `policy_fingerprint` = '".pSQL(AdminOperationPolicyRegistry::getFingerprint())."' "
-                ."AND (`reason` IN ('deny_unknown_operation', 'deny_method', 'deny_scope_unresolved', 'deny_ambiguous_request') OR `ambiguous` = 1) "
+                ."AND (`reason` IN ('deny_unknown_operation', 'deny_method', 'deny_scope_unresolved', 'deny_ambiguous_request', 'legacy_direct_endpoint') OR `ambiguous` = 1) "
                 .'ORDER BY `last_seen` DESC LIMIT '.$limit
             );
         } catch (Throwable $e) {
             return [];
+        }
+    }
+
+    /**
+     * Clears reviewed observations for the active policy generation. A still
+     * active caller will recreate its row on the next request.
+     */
+    public function clearCurrentFingerprint(): bool
+    {
+        if (!$this->isAvailable()) {
+            return false;
+        }
+        try {
+            return \Db::getInstance()->delete(
+                'admin_authorization_event',
+                "`policy_fingerprint` = '".pSQL(AdminOperationPolicyRegistry::getFingerprint())."'"
+            );
+        } catch (Throwable $e) {
+            return false;
         }
     }
 }

@@ -51,12 +51,8 @@
 	<script type="text/javascript">
 		function updateConversionRate(id_product)
 		{
-			$.getJSON('ajax.php',
+			$.getJSON(adminEndpointUrl + '&ajax=1&action=ReferrerProduct',
 				{
-					ajaxReferrers:1,
-					ajaxProductFilter:1,
-					id_employee:{$id_employee},
-					token:'{$token|escape:'html':'UTF-8'}',
 					id_referrer:{$referrer->id},
 					id_product:id_product
 				},
@@ -72,13 +68,8 @@
 		{
 			var form = document.layers ? document.forms.product_referrers : document.product_referrers;
 			var filter = form.filterProduct.value;
-			$.getJSON('ajax.php',
+			$.getJSON(adminEndpointUrl + '&ajax=1&action=ReferrerProducts',
 				{
-					ajaxReferrers:1,
-					ajaxFillProducts:1,
-					id_employee:{$id_employee},
-					token:'{$token|escape:'html':'UTF-8'}',
-					id_lang:{$id_lang},
 					filter:filter
 				},
 				function(j) {

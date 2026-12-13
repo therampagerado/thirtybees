@@ -637,7 +637,7 @@
                   <i class="icon-eye-slash"></i>
                   {l s='Private note'}
                 </div>
-                <form id="customer_note" class="form-horizontal" action="ajax.php" method="post" onsubmit="saveCustomerNote({$customer->id});return false;">
+                <form id="customer_note" class="form-horizontal" action="{$link->getAdminLink('AdminCustomers')|escape:'html':'UTF-8'}" method="post" onsubmit="saveCustomerNote({$customer->id});return false;">
                   <div class="form-group">
                     <div class="col-lg-12">
                       <textarea name="note" id="noteContent" class="textarea-autosize" onkeyup="$(this).val().length > 0 ? $('#submitCustomerNote').removeAttr('disabled') : $('#submitCustomerNote').attr('disabled', 'disabled')">{$customer->note}</textarea>

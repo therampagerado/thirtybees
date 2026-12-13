@@ -343,7 +343,14 @@ class ProductDownloadCore extends ObjectModel
     public function getTextLink($admin = true, $hash = false, $params = [])
     {
         if ($admin) {
-            $link = 'get-file-admin.php?file='.$this->filename;
+            $link = Context::getContext()->link->getAdminLink(
+                'AdminEndpoint',
+                true,
+                [
+                    'action' => 'DownloadProductFile',
+                    'id_product_download' => (int)$this->id,
+                ]
+            );
         } else {
             $params['key'] = $this->filename.'-'.($hash ? $hash : 'orderdetail');
             $link = Context::getContext()->link->getPageLink('get-file', null, null, $params);

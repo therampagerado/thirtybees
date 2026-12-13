@@ -16,7 +16,7 @@ namespace Thirtybees\Core\Security\AdminAuthorization;
  */
 class AdminAuthorizationCapabilities
 {
-    const SCHEMA_VERSION = 3;
+    const SCHEMA_VERSION = 4;
 
     /**
      * @return array<string, bool|int>
@@ -29,7 +29,7 @@ class AdminAuthorizationCapabilities
             'strictControllerGate' => true,
             'globalPermissionEnforcement' => true,
             'shopScopeEnforcement' => true,
-            'directEndpointEnforcement' => false,
+            'directEndpointEnforcement' => true,
         ];
     }
 }

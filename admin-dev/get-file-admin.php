@@ -35,5 +35,6 @@ if (!defined('_PS_ADMIN_DIR_')) {
     define('_PS_ADMIN_DIR_', getcwd());
 }
 require(_PS_ADMIN_DIR_.'/../config/config.inc.php');
+\Thirtybees\Core\Security\AdminAuthorization\AdminLegacyEndpointGuard::enter('admin-dev/get-file-admin.php');
 $controller = new GetFileController();
 $controller->run();

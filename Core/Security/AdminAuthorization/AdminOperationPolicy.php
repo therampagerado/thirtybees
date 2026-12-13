@@ -17,6 +17,7 @@ class AdminOperationPolicy
     const PERMISSION_EDIT = 'edit';
     const PERMISSION_DELETE = 'delete';
     const PERMISSION_SUPER_ADMIN = 'super_admin';
+    const PERMISSION_SELF = 'self';
 
     /** @var string */
     private $key;
@@ -124,6 +125,7 @@ class AdminOperationPolicy
             static::PERMISSION_EDIT,
             static::PERMISSION_DELETE,
             static::PERMISSION_SUPER_ADMIN,
+            static::PERMISSION_SELF,
         ];
     }
 

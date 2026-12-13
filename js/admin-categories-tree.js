@@ -47,14 +47,13 @@ function buildTreeView() {
     use_shop_context = 1;
   }
   $("#categories-treeview").treeview({
-    url: 'ajax.php',
+    url: adminEndpointUrl + '&ajax=1&action=CategoryChildren',
     toggle: function () {
       callbackToggle($(this));
     },
     ajax: {
       type: 'POST',
       data: {
-        getChildrenCategories: true,
         use_shop_context: use_shop_context,
         selectedCat: selectedCat
       }
@@ -274,7 +273,7 @@ function updateNbSubCategorySelected(category, add) {
 function searchCategory() {
   var category_to_check;
   if ($('#search_cat').length) {
-    $('#search_cat').autocomplete('ajax.php?searchCategory=1', {
+    $('#search_cat').autocomplete(adminEndpointUrl + '&ajax=1&action=CategorySearch', {
       delay: 100,
       minChars: 3,
       autoFill: true,
@@ -297,10 +296,10 @@ function getParentCategoriesIdAndOpen(id_category) {
   category_to_check = id_category;
   $.ajax({
     type: 'POST',
-    url: 'ajax.php',
+    url: adminEndpointUrl + '&ajax=1&action=CategoryParents',
     async: true,
     dataType: 'json',
-    data: 'ajax=true&getParentCategoriesId=true&id_category=' + id_category,
+    data: 'id_category=' + id_category,
     success: function (jsonData) {
       for (var i = 0; i < jsonData.length; i++) {
         if (jsonData[i].id_category != 1) {

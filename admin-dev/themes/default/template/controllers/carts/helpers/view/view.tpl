@@ -106,15 +106,15 @@
 							<td class="text-center">{$product.qty_in_stock}</td>
 							<td class="text-right">{displayWtPriceWithCurrency price=$product.total_customization_wt currency=$currency}</td>
 						</tr>
-						{foreach from=$customized_datas[$product.id_product][$product.id_product_attribute][$product.id_address_delivery] item='customization'}
+						{foreach from=$customized_datas[$product.id_product][$product.id_product_attribute][$product.id_address_delivery] key='customizationId' item='customization'}
 						<tr>
 							<td colspan="2">
 							{foreach from=$customization.datas key='type' item='datas'}
 								{if $type == constant('Product::CUSTOMIZE_FILE')}
 									<ul style="margin: 0; padding: 0; list-style-type: none;">
-									{foreach from=$datas key='index' item='data'}
+									{foreach from=$datas item='data'}
 											<li style="display: inline; margin: 2px;">
-												<a href="displayImage.php?img={$data.value}&name={$order->id|intval}-file{$index}" class="_blank">
+											<a href="{$admin_endpoint_url|escape:'html':'UTF-8'}&amp;action=DownloadCartCustomization&amp;id_cart={$cart->id|intval}&amp;id_customization={$customizationId|intval}&amp;customization_index={$data.index|intval}" class="_blank">
 												<img src="{$pic_dir}{$data.value}_small" alt="" /></a>
 											</li>
 									{/foreach}

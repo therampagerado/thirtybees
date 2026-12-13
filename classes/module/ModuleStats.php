@@ -430,9 +430,6 @@ abstract class ModuleStatsCore extends Module
     public function engineGraph($params)
     {
         $context = Context::getContext();
-        $idEmployee = (int) $context->employee->id;
-        $idLang = (int) $context->language->id;
-
         if (!isset($params['layers'])) {
             $params['layers'] = 1;
         }
@@ -448,9 +445,9 @@ abstract class ModuleStatsCore extends Module
 
         $urlParams = $params;
         $urlParams['module'] = Tools::getValue('module');
-        $urlParams['id_employee'] = $idEmployee;
-        $urlParams['id_lang'] = $idLang;
-        $drawer = 'drawer.php?'.http_build_query(array_map('Tools::safeOutput', $urlParams), '', '&');
+        $urlParams['ajax'] = 1;
+        $urlParams['action'] = 'RenderStatsGraph';
+        $drawer = $context->link->getAdminLink('AdminEndpoint', true, $urlParams);
 
         $type = $params['type'] ?? null;
         $engine = static::getRenderingEngine(static::ENGINE_GRAPH, $type);
@@ -464,11 +461,16 @@ abstract class ModuleStatsCore extends Module
      */
     public function engineGrid($params)
     {
-        $grider = 'grider.php?&module='.Tools::safeOutput(Tools::getValue('module'));
-
         $context = Context::getContext();
-        $grider .= '&id_employee='.(int) $context->employee->id;
-        $grider .= '&id_lang='.(int) $context->language->id;
+        $grider = $context->link->getAdminLink(
+            'AdminEndpoint',
+            true,
+            [
+                'ajax' => 1,
+                'action' => 'RenderStatsGrid',
+                'module' => Tools::getValue('module'),
+            ]
+        );
 
         if (!isset($params['width']) || !Validate::IsUnsignedInt($params['width'])) {
             $params['width'] = 600;

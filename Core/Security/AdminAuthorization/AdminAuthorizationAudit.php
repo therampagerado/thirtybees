@@ -59,6 +59,36 @@ class AdminAuthorizationAudit
     }
 
     /**
+     * Records use of a legacy direct PHP entry point without retaining query
+     * values, filenames, tokens, or customer data.
+     */
+    public function recordLegacyEndpoint(
+        string $endpoint,
+        string $operation,
+        string $mode,
+        int $employeeId,
+        int $profileId,
+        string $method
+    ): void {
+        $this->writeEvent(
+            [
+                'event' => 'legacy_endpoint',
+                'mode' => $mode,
+                'reason' => AdminLegacyEndpointGuard::REASON,
+                'controller' => $this->sanitizeIdentifier($endpoint),
+                'operation' => $this->sanitizeOperation($operation),
+                'source' => 'direct_endpoint',
+                'origin' => AdminRequestContext::ORIGIN_CORE,
+                'module' => '',
+                'method' => strtoupper($method),
+                'profile' => $profileId,
+                'ambiguous' => false,
+            ],
+            $employeeId
+        );
+    }
+
+    /**
      * Exposed for diagnostics and unit tests. It deliberately contains no raw
      * request values, token, body, file name, or customer data.
      *
@@ -127,7 +157,7 @@ class AdminAuthorizationAudit
                 continue;
             }
             $event = json_decode(substr($message, strlen(static::LOG_PREFIX)), true);
-            if (!is_array($event) || !in_array($event['event'] ?? '', ['legacy_fallback', 'would_deny'], true)) {
+            if (!is_array($event) || !in_array($event['event'] ?? '', ['legacy_fallback', 'would_deny', 'legacy_endpoint'], true)) {
                 continue;
             }
             $key = ($event['controller'] ?? '').'|'.($event['operation'] ?? '').'|'.($event['module'] ?? '');
@@ -191,7 +221,7 @@ class AdminAuthorizationAudit
      */
     private function sanitizeIdentifier(string $value): string
     {
-        return substr((string)preg_replace('/[^A-Za-z0-9_\\\\.-]/', '', $value), 0, 128);
+        return substr((string)preg_replace('/[^A-Za-z0-9_\\\\.\/-]/', '', $value), 0, 128);
     }
 
     /**

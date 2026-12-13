@@ -2501,6 +2501,7 @@ class AdminControllerCore extends Controller implements DatasetQuery
                 'pic_dir'                   => _THEME_PROD_PIC_DIR_,
                 'controller_name'           => htmlentities(Tools::getValue('controller')),
                 'currentIndex'              => static::$currentIndex,
+                'admin_endpoint_url'        => $this->context->link->getAdminLink('AdminEndpoint'),
                 'maintenance_mode'          => !Configuration::get('PS_SHOP_ENABLE'),
                 'bootstrap'                 => $this->bootstrap,
                 'default_language'          => (int) Configuration::get('PS_LANG_DEFAULT'),

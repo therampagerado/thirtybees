@@ -110,11 +110,10 @@
               // load iframe
               frame.append('<iframe class="email-frame" />');
               $.ajax({
-                url:'ajax.php',
+                url: adminEndpointUrl + '&ajax=1&action=EmailHtml',
                 type: 'POST',
                 dataType: 'html',
                 data: {
-                  getEmailHTML : true,
                   email : src
                 },
                 success: function(result)

@@ -65,6 +65,32 @@ class AdminRequestEnforcerTest extends Unit
     }
 
     /** @return void */
+    public function testSelfPermissionAllowsOnlyAuthenticatedEmployeesOwnStateOperation()
+    {
+        $decision = (new AdminRequestEnforcer())->enforce(
+            $this->context('POST'),
+            $this->resolution([AdminOperationPolicy::PERMISSION_SELF], true),
+            $this->employee(false, false),
+            'expected',
+            'expected'
+        );
+
+        $this->assertTrue($decision->isAllowed());
+        $this->assertSame(AdminAuthorizationDecision::ALLOW, $decision->getReason());
+
+        $unauthenticated = (new AdminRequestEnforcer())->enforce(
+            $this->context('POST'),
+            $this->resolution([AdminOperationPolicy::PERMISSION_SELF], true),
+            null,
+            'expected',
+            'expected'
+        );
+
+        $this->assertFalse($unauthenticated->isAllowed());
+        $this->assertSame(AdminAuthorizationDecision::DENY_NOT_AUTHENTICATED, $unauthenticated->getReason());
+    }
+
+    /** @return void */
     public function testUnknownAndAmbiguousOperationsFailClosed()
     {
         $unknown = new AdminOperationResolution(

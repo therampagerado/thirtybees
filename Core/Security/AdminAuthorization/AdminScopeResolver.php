@@ -10,12 +10,14 @@ namespace Thirtybees\Core\Security\AdminAuthorization;
 use Attachment;
 use Cart;
 use Combination;
+use Customization;
 use Db;
 use DbQuery;
 use Image;
 use Order;
 use OrderDetail;
 use OrderInvoice;
+use OrderReturn;
 use OrderSlip;
 use Product;
 use ProductDownload;
@@ -41,6 +43,8 @@ class AdminScopeResolver
         switch ($definition['strategy']) {
             case 'context_shop':
                 return $this->resolveContext($context);
+            case 'customization_file':
+                return $this->resolveCustomizationFile($context);
             case 'shop':
                 return $this->resolveRequestedShop($context);
             case 'shop_group':
@@ -86,6 +90,86 @@ class AdminScopeResolver
         return $shopIds
             ? AdminScopeResolution::shops($shopIds)
             : AdminScopeResolution::unresolved('no_context_shops');
+    }
+
+    private function resolveCustomizationFile(AdminRequestContext $context): AdminScopeResolution
+    {
+        $customizationIds = $this->requestIds($context, 'id_customization');
+        if (count($customizationIds) !== 1) {
+            return AdminScopeResolution::unresolved('invalid_customization');
+        }
+
+        $rawIndex = $context->getRequestValue('customization_index', null);
+        if (!is_scalar($rawIndex) || !preg_match('/^\d+$/', (string)$rawIndex)) {
+            return AdminScopeResolution::unresolved('invalid_customization_file');
+        }
+
+        $customization = new Customization($customizationIds[0]);
+        if (!$this->validObject($customization) || (int)$customization->id_cart <= 0) {
+            return AdminScopeResolution::unresolved('invalid_customization');
+        }
+
+        $value = Db::readOnly()->getValue(
+            (new DbQuery())
+                ->select('`value`')
+                ->from('customized_data')
+                ->where('`id_customization` = '.(int)$customization->id)
+                ->where('`type` = '.(int)Product::CUSTOMIZE_FILE)
+                ->where('`index` = '.(int)$rawIndex)
+        );
+        if (!is_string($value) || !Validate::isMd5($value)) {
+            return AdminScopeResolution::unresolved('invalid_customization_file');
+        }
+
+        $cart = new Cart((int)$customization->id_cart);
+        if (!$this->validObject($cart) || (int)$cart->id_shop <= 0) {
+            return AdminScopeResolution::unresolved('invalid_customization_cart');
+        }
+
+        $hasContext = false;
+        $cartIds = $this->requestIds($context, 'id_cart');
+        if ($cartIds) {
+            $hasContext = true;
+            if (count($cartIds) !== 1 || $cartIds[0] !== (int)$customization->id_cart) {
+                return AdminScopeResolution::unresolved('customization_cart_mismatch');
+            }
+        }
+
+        $orderIds = $this->requestIds($context, 'id_order');
+        foreach ($this->requestIds($context, 'id_order_return') as $returnId) {
+            $hasContext = true;
+            $orderReturn = new OrderReturn($returnId);
+            if (!$this->validObject($orderReturn) || (int)$orderReturn->id_order <= 0) {
+                return AdminScopeResolution::unresolved('invalid_customization_return');
+            }
+            $linked = Db::readOnly()->getValue(
+                (new DbQuery())
+                    ->select('1')
+                    ->from('order_return_detail')
+                    ->where('`id_order_return` = '.(int)$returnId)
+                    ->where('`id_customization` = '.(int)$customization->id)
+            );
+            if (!$linked) {
+                return AdminScopeResolution::unresolved('customization_return_mismatch');
+            }
+            $orderIds[] = (int)$orderReturn->id_order;
+        }
+
+        foreach ($this->uniqueIds($orderIds) as $orderId) {
+            $hasContext = true;
+            $order = new Order($orderId);
+            if (!$this->validObject($order)
+                || (int)$order->id_cart !== (int)$customization->id_cart
+                || (int)$order->id_shop !== (int)$cart->id_shop
+            ) {
+                return AdminScopeResolution::unresolved('customization_order_mismatch');
+            }
+        }
+
+        if (!$hasContext) {
+            return AdminScopeResolution::unresolved('missing_customization_context');
+        }
+        return $this->narrowShopsToContext($context, [(int)$cart->id_shop]);
     }
 
     private function resolveRequestedShop(AdminRequestContext $context): AdminScopeResolution

@@ -176,11 +176,17 @@ abstract class ModuleGridCore extends Module
             return Tools::displayError('Grid engine selected is unavailable.');
         }
 
-        $grider = 'grider.php?render='.$render.'&module='.Tools::safeOutput(Tools::getValue('module'));
-
         $context = Context::getContext();
-        $grider .= '&id_employee='.(int) $context->employee->id;
-        $grider .= '&id_lang='.(int) $context->language->id;
+        $grider = $context->link->getAdminLink(
+            'AdminEndpoint',
+            true,
+            [
+                'ajax' => 1,
+                'action' => 'RenderStatsGrid',
+                'render' => $render,
+                'module' => Tools::getValue('module'),
+            ]
+        );
 
         if (!isset($params['width']) || !Validate::IsUnsignedInt($params['width'])) {
             $params['width'] = 600;

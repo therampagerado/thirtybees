@@ -33,6 +33,7 @@ if (!defined('_PS_ADMIN_DIR_')) {
     define('_PS_ADMIN_DIR_', getcwd());
 }
 require_once(_PS_ADMIN_DIR_.'/../config/config.inc.php');
+\Thirtybees\Core\Security\AdminAuthorization\AdminLegacyEndpointGuard::enter('admin-dev/displayImage.php');
 require_once(_PS_ADMIN_DIR_.'/init.php');
 
 if (isset($_GET['img']) and Validate::isMd5($_GET['img']) and isset($_GET['name']) and Validate::isGenericName($_GET['name']) and file_exists(_PS_UPLOAD_DIR_.$_GET['img'])) {

@@ -8,6 +8,7 @@
 use Thirtybees\Core\InitializationCallback;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationAudit;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationDecision;
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationEventRepository;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationMode;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationReadiness;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicyRegistry;
@@ -116,6 +117,20 @@ class AdminAuthorizationControllerCore extends AdminController implements Initia
      */
     public function postProcess()
     {
+        if (Tools::isSubmit('submitResetAdminAuthorizationObservations')) {
+            if (!Tools::getBoolValue('confirmResetAdminAuthorizationObservations')) {
+                $this->errors[] = $this->l('Confirm that you reviewed the current observations before clearing them.');
+                return;
+            }
+            if ((new AdminAuthorizationEventRepository())->clearCurrentFingerprint()) {
+                $this->confirmations[] = $this->l('Current authorization observations were cleared. Active callers will appear again automatically.');
+                $this->redirect_after = $this->context->link->getAdminLink('AdminAuthorization').'&conf=4';
+            } else {
+                $this->errors[] = $this->l('The current authorization observations could not be cleared.');
+            }
+            return;
+        }
+
         if (!Tools::isSubmit('submitAdminAuthorizationMode')) {
             return;
         }

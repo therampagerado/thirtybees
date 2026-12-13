@@ -340,9 +340,6 @@ abstract class ModuleGraphCore extends Module
     {
         $context = Context::getContext();
         $render = Configuration::get('PS_STATS_RENDER');
-        $idEmployee = (int) $context->employee->id;
-        $idLang = (int) $context->language->id;
-
         if (!isset($params['layers'])) {
             $params['layers'] = 1;
         }
@@ -359,9 +356,9 @@ abstract class ModuleGraphCore extends Module
         $urlParams = $params;
         $urlParams['render'] = $render;
         $urlParams['module'] = Tools::getValue('module');
-        $urlParams['id_employee'] = $idEmployee;
-        $urlParams['id_lang'] = $idLang;
-        $drawer = 'drawer.php?'.http_build_query(array_map('Tools::safeOutput', $urlParams), '', '&');
+        $urlParams['ajax'] = 1;
+        $urlParams['action'] = 'RenderStatsGraph';
+        $drawer = $context->link->getAdminLink('AdminEndpoint', true, $urlParams);
 
         if (file_exists(_PS_ROOT_DIR_.'/modules/'.$render.'/'.$render.'.php')) {
             require_once(_PS_ROOT_DIR_.'/modules/'.$render.'/'.$render.'.php');

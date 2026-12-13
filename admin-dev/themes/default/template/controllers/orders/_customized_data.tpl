@@ -144,7 +144,7 @@
 									<div class="form-group">
 										<span class="col-lg-4 control-label"><strong>{if $data['name']}{$data['name']}{else}{l s='Picture #'}{$data@iteration}{/if}</strong></span>
 										<div class="col-lg-8">
-											<a href="displayImage.php?img={$data['value']}&amp;name={$order->id|intval}-file{$data@iteration}" class="_blank">
+											<a href="{$admin_endpoint_url|escape:'html':'UTF-8'}&amp;action=DownloadOrderCustomization&amp;id_order={$order->id|intval}&amp;id_customization={$customizationId|intval}&amp;customization_index={$data['index']|intval}" class="_blank">
 												<img class="img-thumbnail" src="{$smarty.const._THEME_PROD_PIC_DIR_}{$data['value']}_small" alt=""/>
 											</a>
 										</div>

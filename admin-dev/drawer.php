@@ -36,6 +36,8 @@ if (!defined('_PS_ADMIN_DIR_')) {
 }
 include_once(_PS_ADMIN_DIR_.'/../config/config.inc.php');
 
+\Thirtybees\Core\Security\AdminAuthorization\AdminLegacyEndpointGuard::enter('admin-dev/drawer.php');
+
 $module = Tools::getValue('module');
 $type = Tools::getValue('type');
 $option = Tools::getValue('option');
