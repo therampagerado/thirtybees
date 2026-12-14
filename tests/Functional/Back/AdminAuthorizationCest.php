@@ -26,6 +26,7 @@ class AdminAuthorizationCest
         $I->see('Protection mode');
         $I->see('Readiness');
         $I->see('New authorization findings');
+        $I->dontSee('Back to list');
         $I->withoutErrors();
     }
 

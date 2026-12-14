@@ -37,13 +37,17 @@ class AdminOperationResolverTest extends Unit
      */
     public function testSaveRequiresAddPermissionForNewObject()
     {
-        $context = $this->createContext([], ['submitAddproductAndStay' => 1]);
+        $context = $this->createContext(
+            ['addproduct' => 1],
+            ['submitAddproductAndStay' => 1]
+        );
 
         $resolution = (new AdminOperationResolver())->resolve($context);
 
         $this->assertSame('process:save', $resolution->getOperationKey());
         $this->assertSame([AdminOperationPolicy::PERMISSION_ADD], $resolution->getPolicy()->getPermissions());
         $this->assertTrue($resolution->getPolicy()->mutates());
+        $this->assertFalse($resolution->isAmbiguous());
     }
 
     /**
@@ -52,7 +56,7 @@ class AdminOperationResolverTest extends Unit
     public function testSaveRequiresEditPermissionForExistingObject()
     {
         $context = $this->createContext(
-            ['id_product' => 17],
+            ['updateproduct' => 1, 'id_product' => 17],
             ['submitAddproduct' => 1],
             ['objectId' => 17]
         );
@@ -60,6 +64,38 @@ class AdminOperationResolverTest extends Unit
         $resolution = (new AdminOperationResolver())->resolve($context);
 
         $this->assertSame([AdminOperationPolicy::PERMISSION_EDIT], $resolution->getPolicy()->getPermissions());
+        $this->assertFalse($resolution->isAmbiguous());
+    }
+
+    /** @return void */
+    public function testMismatchedSaveFormContextRemainsAmbiguous()
+    {
+        $context = $this->createContext(
+            ['addproduct' => 1, 'id_product' => 17],
+            ['submitAddproduct' => 1],
+            ['objectId' => 17]
+        );
+
+        $resolution = (new AdminOperationResolver())->resolve($context);
+
+        $this->assertSame('process:save', $resolution->getOperationKey());
+        $this->assertSame([AdminOperationPolicy::PERMISSION_EDIT], $resolution->getPolicy()->getPermissions());
+        $this->assertTrue($resolution->isAmbiguous());
+    }
+
+    /** @return void */
+    public function testRedundantCanonicalActionDoesNotMakeSaveAmbiguous()
+    {
+        $context = $this->createContext(
+            ['updateproduct' => 1, 'id_product' => 17, 'action' => 'save'],
+            ['submitAddproductAndStay' => 1],
+            ['objectId' => 17, 'hasProcessAction' => true]
+        );
+
+        $resolution = (new AdminOperationResolver())->resolve($context);
+
+        $this->assertSame('process:save', $resolution->getOperationKey());
+        $this->assertFalse($resolution->isAmbiguous());
     }
 
     /**

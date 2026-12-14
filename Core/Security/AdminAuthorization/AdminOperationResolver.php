@@ -44,7 +44,7 @@ class AdminOperationResolver
         $listId = (string)$context->getControllerMetadata('listId', $table);
         $identifier = (string)$context->getControllerMetadata('identifier', '');
         $objectId = (int)$context->getControllerMetadata('objectId', 0);
-        $ambiguous = $this->hasConflictingSignals($context, $table, $listId, $identifier);
+        $ambiguous = $this->hasConflictingSignals($context, $table, $listId, $identifier, $objectId);
 
         if ($context->hasQueryValue('deleteImage')) {
             return $this->resolveOperation(
@@ -466,33 +466,77 @@ class AdminOperationResolver
      * @param string $table
      * @param string $listId
      * @param string $identifier
+     * @param int $objectId
      * @return bool
      */
     private function hasConflictingSignals(
         AdminRequestContext $context,
         string $table,
         string $listId,
-        string $identifier
+        string $identifier,
+        int $objectId
     ): bool {
-        $signals = [
-            $context->hasQueryValue('deleteImage'),
-            $table !== '' && $context->hasQueryValue('delete'.$table),
-            $context->hasQueryValue('position'),
-            $table !== '' && $this->isSaveSubmitted($context, $table),
-            $table !== '' && $context->hasQueryValue('add'.$table),
-            $table !== '' && $context->hasQueryValue('view'.$table),
-            $table !== '' && $context->hasQueryValue('details'.$table),
-            $table !== '' && $context->hasQueryValue('export'.$table),
-            $listId !== '' && $context->hasBodyValue('submitReset'.$listId),
-            (bool)$context->getRequestValue('action', false),
-            $context->isSubmitted('submitFields'),
-            $context->isSubmitted('submitBulk'),
-        ];
-        if ($table !== '') {
-            $signals[] = $context->hasQueryValue('status'.$table) && $identifier !== '';
-            $signals[] = $context->hasQueryValue('update'.$table) && $identifier !== '';
-            $signals[] = $context->isSubmitted('submitOptions'.$table);
+        $signals = [];
+        $addSignal = $table !== '' && $context->hasQueryValue('add'.$table);
+        $updateSignal = $table !== ''
+            && $identifier !== ''
+            && $context->hasQueryValue('update'.$table);
+        $saveSignal = $table !== '' && $this->isSaveSubmitted($context, $table);
+
+        if ($context->hasQueryValue('deleteImage')) {
+            $signals[] = 'process:deleteimage';
         }
-        return count(array_filter($signals)) > 1;
+        if ($table !== '' && $context->hasQueryValue('delete'.$table)) {
+            $signals[] = 'process:delete';
+        }
+        if ($context->hasQueryValue('position')) {
+            $signals[] = 'process:position';
+        }
+        if ($saveSignal) {
+            $signals[] = 'process:save';
+        }
+        if ($addSignal) {
+            // Legacy add forms post back to an add<table> URL. The query flag
+            // describes the form context, not a second operation.
+            $signals[] = $saveSignal && $objectId === 0 ? 'process:save' : 'view:add';
+        }
+        if ($updateSignal) {
+            // Existing-object forms likewise retain update<table> in their
+            // POST URL. It is compatible only with a save of that object.
+            $signals[] = $saveSignal && $objectId > 0 ? 'process:save' : 'view:edit';
+        }
+        if ($table !== '' && $context->hasQueryValue('view'.$table)) {
+            $signals[] = 'view:object';
+        }
+        if ($table !== '' && $context->hasQueryValue('details'.$table)) {
+            $signals[] = 'view:details';
+        }
+        if ($table !== '' && $context->hasQueryValue('export'.$table)) {
+            $signals[] = 'process:export';
+        }
+        if ($listId !== '' && $context->hasBodyValue('submitReset'.$listId)) {
+            $signals[] = 'process:resetfilters';
+        }
+
+        $action = static::normalizeAction($context->getRequestValue('action', ''));
+        if ($action !== '') {
+            $signals[] = 'process:'.$action;
+        }
+        if ($context->isSubmitted('submitFields')) {
+            $signals[] = 'process:updatefields';
+        }
+        if ($context->isSubmitted('submitBulk')) {
+            $signals[] = 'bulk:submitted';
+        }
+        if ($table !== '' && $context->hasQueryValue('status'.$table) && $identifier !== '') {
+            $signals[] = 'process:status';
+        }
+        if ($table !== '' && $context->isSubmitted('submitOptions'.$table)) {
+            $signals[] = 'process:updateoptions';
+        }
+
+        // Redundant legacy representations of the same canonical operation
+        // are compatible. Distinct operations still fail closed.
+        return count(array_unique($signals)) > 1;
     }
 }

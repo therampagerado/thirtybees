@@ -56,6 +56,76 @@ class AdminAuthorizationModeTest extends Unit
     }
 
     /** @return void */
+    public function testProtectEverythingRequiresAndAcceptsFullReadiness()
+    {
+        $store = [
+            AdminAuthorizationMode::CONFIG_MODE => AdminRequestAuthorizer::MODE_CORE_STRICT,
+            AdminAuthorizationMode::CONFIG_FINGERPRINT => AdminOperationPolicyRegistry::getFingerprint(),
+        ];
+        $mode = $this->modeManager($store);
+
+        try {
+            $mode->setRequestedMode(
+                AdminRequestAuthorizer::MODE_STRICT,
+                $this->employee(true),
+                ['coreEnforcementReady' => true, 'fullEnforcementReady' => false]
+            );
+            $this->fail('Full readiness was not enforced');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('not ready', $e->getMessage());
+        }
+
+        $state = $mode->setRequestedMode(
+            AdminRequestAuthorizer::MODE_STRICT,
+            $this->employee(true),
+            ['coreEnforcementReady' => true, 'fullEnforcementReady' => true]
+        );
+
+        $this->assertSame(AdminRequestAuthorizer::MODE_STRICT, $state['requestedMode']);
+        $this->assertSame(AdminRequestAuthorizer::MODE_STRICT, $state['effectiveMode']);
+        $this->assertSame(AdminOperationPolicyRegistry::getFingerprint(), $store[AdminAuthorizationMode::CONFIG_FINGERPRINT]);
+    }
+
+    /** @return void */
+    public function testProtectionCanAlwaysBeLoweredWhenReadinessIsFalse()
+    {
+        $store = [
+            AdminAuthorizationMode::CONFIG_MODE => AdminRequestAuthorizer::MODE_STRICT,
+            AdminAuthorizationMode::CONFIG_FINGERPRINT => AdminOperationPolicyRegistry::getFingerprint(),
+        ];
+        $state = $this->modeManager($store)->setRequestedMode(
+            AdminRequestAuthorizer::MODE_AUDIT,
+            $this->employee(true),
+            ['coreEnforcementReady' => false, 'fullEnforcementReady' => false]
+        );
+
+        $this->assertSame(AdminRequestAuthorizer::MODE_AUDIT, $state['requestedMode']);
+        $this->assertSame(AdminRequestAuthorizer::MODE_AUDIT, $state['effectiveMode']);
+        $this->assertFalse($state['suspended']);
+    }
+
+    /** @return void */
+    public function testReconfirmingSuspendedModeStoresCurrentFingerprint()
+    {
+        $store = [
+            AdminAuthorizationMode::CONFIG_MODE => AdminRequestAuthorizer::MODE_CORE_STRICT,
+            AdminAuthorizationMode::CONFIG_FINGERPRINT => 'old-policy',
+        ];
+        $mode = $this->modeManager($store);
+        $this->assertTrue($mode->getState()['suspended']);
+
+        $state = $mode->setRequestedMode(
+            AdminRequestAuthorizer::MODE_CORE_STRICT,
+            $this->employee(true),
+            ['coreEnforcementReady' => true, 'fullEnforcementReady' => false]
+        );
+
+        $this->assertSame(AdminRequestAuthorizer::MODE_CORE_STRICT, $state['effectiveMode']);
+        $this->assertFalse($state['suspended']);
+        $this->assertSame(AdminOperationPolicyRegistry::getFingerprint(), $store[AdminAuthorizationMode::CONFIG_FINGERPRINT]);
+    }
+
+    /** @return void */
     public function testCannotSkipFromObserveToProtectEverything()
     {
         $mode = $this->modeManager($store);

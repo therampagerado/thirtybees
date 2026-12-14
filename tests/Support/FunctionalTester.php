@@ -8,23 +8,30 @@ class FunctionalTester extends Actor
 {
     use _generated\FunctionalTesterActions;
 
-   /**
-    * Define custom actions here
-    */
-
     /**
      * Helper method to log in to back office
      *
      * @return void
      */
-   public function amLoggedInToBackOffice()
-   {
-       $this->amOnPage('/admin-dev/index.php?controller=AdminLogin');
-       $this->fillField('#email', 'test@thirty.bees');
-       $this->fillField('#passwd', 'thirtybees');
-       $this->click('submitLogin');
-       $this->see('Dashboard');
-   }
+    public function amLoggedInToBackOffice()
+    {
+        $this->amLoggedInToBackOfficeAs('test@thirty.bees', 'thirtybees');
+        $this->see('Dashboard');
+    }
+
+    /**
+     * @param string $email
+     * @param string $password
+     * @return void
+     */
+    public function amLoggedInToBackOfficeAs($email, $password)
+    {
+        $this->amOnPage('/admin-dev/index.php?controller=AdminLogin');
+        $this->fillField('#email', $email);
+        $this->fillField('#passwd', $password);
+        $this->click('submitLogin');
+        $this->dontSeeElement('#login_form');
+    }
 
     /**
      * Helper method to log in to front office

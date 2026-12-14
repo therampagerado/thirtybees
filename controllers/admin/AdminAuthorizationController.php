@@ -175,6 +175,20 @@ class AdminAuthorizationControllerCore extends AdminController implements Initia
     }
 
     /**
+     * This controller is a top-level dashboard, not an object-detail view.
+     * Prevent the native view toolbar from leaking a self-referencing
+     * "Back to list" button into the embedded findings list footer.
+     *
+     * @return void
+     * @throws PrestaShopException
+     */
+    public function initToolbar()
+    {
+        parent::initToolbar();
+        unset($this->toolbar_btn['back']);
+    }
+
+    /**
      * @return string
      * @throws PrestaShopException
      * @throws SmartyException

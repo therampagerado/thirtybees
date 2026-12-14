@@ -27,7 +27,10 @@ form helpers. It shows:
 - core, bundled, and third-party compatibility findings for the current policy
   fingerprint;
 - the capabilities delivered by the installed core;
-- direct endpoints that still need the later routing package.
+- historical direct-endpoint callers, including their first/last use and hit
+  count; and
+- a superadmin-only action that clears the current fingerprint's observations
+  and starts a fresh observation period.
 
 The page itself does not use `tabAccess` as an authorization fallback. Its GET
 and POST operations pass through the new policy, token, and superadmin checks.
@@ -53,8 +56,9 @@ Supported values are:
 - `core_strict` (**Protect core**): enforce the new gate for core and bundled
   controllers while third-party controllers retain compatibility behavior;
 - `strict` (**Protect everything**): enforce the gate for every admin
-  controller. This remains unavailable until third-party policies and deferred
-  direct endpoints are covered.
+  controller. It becomes selectable only when the current observation period
+  has no unresolved third-party findings and all enforcement capabilities are
+  present.
 
 Increases are one stage at a time and require an explicit confirmation. A
 superadmin can always lower protection. If core capabilities, policy
@@ -134,13 +138,23 @@ must require a token and must not use view-only permission. Use one of the scope
 names in `AdminScopeResolverRegistry`; add new object mapping in that central
 registry/resolver rather than duplicating shop checks inside controllers.
 
-## Remaining compatibility phase
+## Historical direct endpoints
 
-The direct endpoints returned by
-`AdminOperationPolicyRegistry::getDeferredDirectEndpoints()` do not traverse an
-admin controller. They remain explicitly scheduled for routing or removal in
-package 4. Because that capability is false, Protect everything remains
-unavailable even when current controller findings are clear.
+New core callers use `AdminEndpointController`, whose allowlisted actions pass
+through the same policy, method, token, permission, and shop-scope checks as
+other back-office controllers. `ajax.php`, `displayImage.php`, `drawer.php`,
+`get-file-admin.php`, `grider.php`, and `pdf.php` remain only as migration
+sentinels for old bookmarks, overrides, and third-party code.
+
+In Observe, a call to one of those six scripts is recorded as a
+`legacy_direct_endpoint` observation and the historical code is allowed to run.
+This gives a merchant a safe way to find callers before raising protection. In
+Protect core or Protect everything, the sentinel returns HTTP 410 with
+`legacy_admin_endpoint_disabled` before the old script can reach its sink.
+Migrate every reported caller to the appropriate routed action and then use
+**Start a fresh observation period** on the rollout page. The current build has
+no deferred direct endpoints, and direct-endpoint enforcement is included in
+the policy fingerprint.
 
 The read-only CLI view is still available from the shop root:
 
@@ -167,6 +181,56 @@ the same post-update work automatically.
 Then sign in again as a superadmin and open **Advanced Parameters > Back-office
 authorization**. Leave the shop in Observe while normal back-office workflows
 exercise installed modules, review the findings list (or the CLI JSON report),
-and move to Protect core only when the page marks it ready. Protect everything
-stays unavailable until later packages cover third-party policies and the
-listed direct endpoints.
+replace any reported historical endpoint callers, and start a fresh observation
+period. Move to Protect core only when the page marks it ready. After core and
+third-party workflows have completed a clean observation period, Protect
+everything becomes selectable.
+
+## Developer integration contract
+
+New controllers and modules should declare their authorization behavior at the
+central boundary; they should not add compatibility fallbacks to `tabAccess` or
+repeat token and shop checks inside individual handlers. A custom policy must
+state all of the following:
+
+- one stable canonical operation and the exact request trigger that selects it;
+- the controller resource whose profile permission is being checked;
+- the required permission (`view`, `add`, `edit`, `delete`, or
+  `super_admin`);
+- whether it mutates state, its permitted HTTP methods, and whether an exact
+  back-office token is required; and
+- a registered scope resolver whenever the request targets a shop-bound object.
+
+Prefer an existing resolver in `AdminScopeResolverRegistry`. If a new object
+type is necessary, add and test one resolver there so every controller uses the
+same ownership rules. Related submitted IDs must resolve to one consistent
+object graph, and bulk operations must authorize every target. Unknown or
+contradictory input must remain a denial, not a view-only fallback.
+
+When a policy, scope, capability, bundled-module classification, or direct
+endpoint changes, its fingerprint changes automatically. Add coverage for the
+new operation to the policy inventory and authorizer tests, exercise both an
+allowed request and each relevant denial (token, method, permission, scope),
+and prove that denied requests leave database rows and files unchanged.
+
+## Release qualification
+
+Package 5 adds runtime coverage for restricted profiles, invalid and valid
+tokens, permission separation, cross-shop products/images/orders/downloads/
+customizations, zero-side-effect denials, clean and upgraded installs, renamed
+admin directories, and mode/fingerprint transitions. It intentionally does not
+install a demonstration module.
+
+Run the focused checks from an installed disposable shop root:
+
+```console
+php vendor/bin/codecept run Unit AdminAuthorizationModeTest.php --no-colors
+php vendor/bin/codecept run Integration AdminAuthorizationInstallationTest.php --no-colors
+php vendor/bin/codecept run Integration DatabaseSchemaTest.php --no-colors
+php vendor/bin/codecept run Functional Back/AdminAuthorizationCest.php --no-colors
+php vendor/bin/codecept run Functional Back/AdminAuthorizationRuntimeCest.php --no-colors
+```
+
+The runtime suite creates and removes restricted employee/profile, shop,
+customer, download, cart, and customization fixtures. Run it only against a
+disposable test installation, never a production database.
