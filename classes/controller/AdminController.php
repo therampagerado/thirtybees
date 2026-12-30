@@ -4377,6 +4377,28 @@ class AdminControllerCore extends Controller implements DatasetQuery
         }
     }
 
+    /**
+     * Record an additional permission/scope denial using the same rollout
+     * rules as the common gate. Returns whether the request must stop.
+     */
+    protected function shouldBlockAdminAuthorizationFailure(string $reason): bool
+    {
+        $mode = AdminRequestAuthorizer::getConfiguredMode();
+        $context = $this->createAdminRequestAuthorizationContext();
+        $enforced = $this->shouldEnforceAdminRequestAuthorization($context, $mode);
+        try {
+            $resolution = (new AdminOperationResolver())->resolve(
+                $context, $this->getEffectiveAdminRequestAuthorizationPolicies()
+            );
+            (new AdminAuthorizationAudit())->recordDecision($context, $resolution, new AdminAuthorizationDecision(
+                false, $enforced, $reason, $mode, $resolution->getOperationKey(), !$enforced
+            ));
+        } catch (Throwable $e) {
+            // Diagnostic failures must not change the selected rollout mode.
+        }
+        return $enforced;
+    }
+
     private function shouldEnforceAdminRequestAuthorization(AdminRequestContext $context, string $mode): bool
     {
         if ($mode === AdminRequestAuthorizer::MODE_STRICT) {

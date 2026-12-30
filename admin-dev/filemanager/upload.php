@@ -3,6 +3,8 @@
 
 include('config/config.php');
 
+\Thirtybees\Core\Security\AdminAuthorization\AdminFileManagerAuthorization::enforceMutation();
+
 
 $storeFolder = rtrim(FILE_MANAGER_BASE_DIR . normalizePath(Tools::getValue('path', '')), '/') . '/';
 $storeFolderThumb = rtrim(FILE_MANAGER_THUMB_BASE_DIR . normalizePath(Tools::getValue('path_thumb', '')), '/') . '/';

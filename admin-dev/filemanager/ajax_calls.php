@@ -14,14 +14,40 @@ switch ($action) {
         setDescending(Tools::getValue('descending') === 'true');
         break;
     case 'extract':
+        \Thirtybees\Core\Security\AdminAuthorization\AdminFileManagerAuthorization::enforceMutation();
         $path = normalizePath(Tools::getValue('path', ''));
         $path = FILE_MANAGER_BASE_DIR . $path;
         $info = pathinfo($path);
-        $base_folder = FILE_MANAGER_BASE_DIR . fix_dirname($path).'/';
+        $base_folder = fix_dirname($path).'/';
         switch ($info['extension']) {
             case 'zip':
                 $zip = new ZipArchive;
                 if ($zip->open($path) === true) {
+                    // Validate every member before creating any file or folder.
+                    $baseReal = realpath($base_folder);
+                    for ($i = 0; $i < $zip->numFiles; $i++) {
+                        $member = rtrim($zip->getNameIndex($i), '/');
+                        $valid = $member !== '' && normalizePath($member) === $member
+                            && strpbrk($member, ":\0") === false;
+                        $ancestor = $base_folder.$member;
+                        while (!file_exists($ancestor) && !is_link($ancestor) && dirname($ancestor) !== $ancestor) {
+                            $ancestor = dirname($ancestor);
+                        }
+                        $real = realpath($ancestor);
+                        $prefix = $baseReal.DIRECTORY_SEPARATOR;
+                        if (DIRECTORY_SEPARATOR === '\\') {
+                            $real = strtolower((string)$real);
+                            $prefix = strtolower($prefix);
+                        }
+                        if (!$valid || $real === false
+                            || ($real !== (DIRECTORY_SEPARATOR === '\\' ? strtolower($baseReal) : $baseReal)
+                                && strpos($real, $prefix) !== 0)
+                        ) {
+                            $zip->close();
+                            http_response_code(403);
+                            exit('Invalid archive path');
+                        }
+                    }
                     //make all the folders
                     for ($i = 0; $i < $zip->numFiles; $i++) {
                         $OnlyFileName = $zip->getNameIndex($i);

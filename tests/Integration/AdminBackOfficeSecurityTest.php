@@ -1,0 +1,259 @@
+<?php
+namespace Tests\Integration;
+
+use Codeception\Test\Unit;
+use Tests\Support\Tools\AdminSecurityFixtures;
+use Tests\Support\UnitTester;
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationMode;
+use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicyRegistry;
+use Thirtybees\Core\Security\AdminAuthorization\AdminRequestContext;
+use Thirtybees\Core\Security\AdminAuthorization\AdminScopeAuthorizer;
+
+class AdminBackOfficeSecurityTest extends Unit
+{
+    protected UnitTester $tester;
+    private $fixture;
+    private $globals;
+    private $transaction = false;
+    private $mode;
+    private $fingerprint;
+
+    protected function _before()
+    {
+        $this->globals = [$_GET, $_POST, $_FILES, $_SERVER];
+        $this->mode = \Configuration::getGlobalValue(AdminAuthorizationMode::CONFIG_MODE);
+        $this->fingerprint = \Configuration::getGlobalValue(AdminAuthorizationMode::CONFIG_FINGERPRINT);
+        $_GET = $_POST = $_FILES = [];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['SERVER_PROTOCOL'] = 'HTTP/1.1';
+        $this->assertSame(\Db::getInstance(), \Db::readOnly());
+        $this->transaction = \Db::getInstance()->getLink()->beginTransaction();
+        $this->assertTrue($this->transaction);
+        $this->fixture = new AdminSecurityFixtures();
+        $this->setMode('core_strict');
+    }
+
+    protected function _after()
+    {
+        try {
+            if ($this->transaction) {
+                \Db::getInstance()->getLink()->rollBack();
+                $this->transaction = false;
+            }
+        } finally {
+            if ($this->fixture) { $this->fixture->cleanup(true); }
+            \Configuration::updateGlobalValue(AdminAuthorizationMode::CONFIG_MODE, $this->mode ?: 'audit');
+            \Configuration::updateGlobalValue(AdminAuthorizationMode::CONFIG_FINGERPRINT, $this->fingerprint ?: '');
+            [$_GET, $_POST, $_FILES, $_SERVER] = $this->globals;
+            http_response_code(200);
+        }
+    }
+
+    public function testImportGrantDoesNotReplaceCustomerWritePermission()
+    {
+        $this->fixture->permissions('AdminCustomers', ['view' => 1]);
+        $controller = $this->customerImport([$this->customerRow($this->fixture->customerA, $this->fixture->shopA)]);
+        $before = $this->fixture->snapshot();
+        $this->assertFalse($this->tester->invokeMethod($controller, 'preflightImport', ['customers']));
+        $this->assertSame(403, http_response_code());
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
+    public function testEntireImportIsCheckedBeforeFirstRowIsWritten()
+    {
+        $controller = $this->customerImport([
+            $this->customerRow($this->fixture->customerA, $this->fixture->shopA),
+            $this->customerRow($this->fixture->customerB, $this->fixture->shopB),
+        ]);
+        $before = $this->fixture->snapshot();
+        $this->assertFalse($this->tester->invokeMethod($controller, 'preflightImport', ['customers']));
+        $this->assertSame(403, http_response_code());
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
+    public function testCustomerCannotBeImportedIntoAnotherShop()
+    {
+        $controller = $this->customerImport([$this->customerRow($this->fixture->customerA, $this->fixture->shopB)]);
+        $before = $this->fixture->snapshot();
+        $this->assertFalse($this->tester->invokeMethod($controller, 'preflightImport', ['customers']));
+        $this->assertSame(403, http_response_code());
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
+    public function testAuthorizedCustomerImportStillWorks()
+    {
+        $controller = $this->customerImport([$this->customerRow($this->fixture->customerA, $this->fixture->shopA)]);
+        $this->assertTrue($this->tester->invokeMethod($controller, 'preflightImport', ['customers']));
+        $controller->customerImport();
+        $this->assertSame([], $controller->errors);
+        $customer = new \Customer($this->fixture->customerA);
+        $this->assertSame('Imported', $customer->firstname);
+        $this->assertSame($this->fixture->shopA, (int)$customer->id_shop);
+        $this->assertTrue((bool)\Customer::checkPassword($this->fixture->customerA, 'Imported-password-123'));
+    }
+
+    public function testLocalVirtualFileSourcesPreserveExistingDownloads()
+    {
+        $this->fixture->employeeShops([$this->fixture->shopA, $this->fixture->shopB]);
+        \Shop::setContext(\Shop::CONTEXT_ALL);
+        $localPath = codecept_output_dir($this->fixture->tag.'-local.txt');
+        $this->fixture->writeFile($localPath, 'server-only fixture bytes');
+        foreach ([$localPath, 'file:///'.$localPath, 'php://filter/resource='.$localPath] as $source) {
+            $_POST = [
+                'entity' => 'products', 'filename' => $this->fixture->importFile([[$this->fixture->product->id, $source]]),
+                'importer' => 'buildin-csv', 'separator' => ',', 'multiple_value_separator' => ';',
+                'type_value' => ['id', 'file_url'], 'forceIDs' => 1,
+            ];
+            $controller = new \AdminImportController();
+            $_POST['token'] = $controller->token;
+            $before = $this->fixture->snapshot();
+            $this->assertFalse($this->tester->invokeMethod($controller, 'preflightImport', ['products']));
+            $this->assertSame(403, http_response_code());
+            $this->assertSame($before, $this->fixture->snapshot());
+            $this->assertNotEmpty($controller->errors);
+        }
+    }
+
+    public function testSharedProductTargetShopIsAuthorizedSeparately()
+    {
+        \Shop::setContext(\Shop::CONTEXT_ALL);
+        $context = $this->imageContext($this->fixture->shopB);
+        $before = $this->fixture->snapshot();
+        $result = (new AdminScopeAuthorizer())->authorize($context, 'product_image_shop', $this->fixture->employee);
+        $this->assertTrue($result->isResolved());
+        $this->assertFalse($result->isAllowed());
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
+    public function testAuthorizedImageShopRemainsAllowed()
+    {
+        $result = (new AdminScopeAuthorizer())->authorize(
+            $this->imageContext($this->fixture->shopA), 'product_image_shop', $this->fixture->employee
+        );
+        $this->assertTrue($result->isResolved());
+        $this->assertTrue($result->isAllowed());
+    }
+
+    public function testInconsistentProductImageRelationshipIsDenied()
+    {
+        $context = $this->imageContext($this->fixture->shopA, (int)$this->fixture->product->id + 1000000);
+        $result = (new AdminScopeAuthorizer())->authorize($context, 'product_image_shop', $this->fixture->employee);
+        $this->assertFalse($result->isAllowed());
+    }
+
+    public function testInitializationCannotDeleteDownloadsOrPackContents()
+    {
+        $otherProduct = (int)\Db::getInstance()->getValue('SELECT id_product FROM `'._DB_PREFIX_.'product` WHERE id_product != '.(int)$this->fixture->product->id);
+        $pack = new \Pack((int)$this->fixture->product->id, \Pack::PRODUCT_LEVEL_PACK);
+        $pack->addOrUpdateItem($otherProduct, 0, 1);
+        $this->assertTrue($pack->save());
+        $_GET = ['id_product' => $this->fixture->product->id, 'submitAddproduct' => 1, 'type_product' => 0, 'token' => 'invalid'];
+        $_POST = [];
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $controller = new \AdminProductsController();
+        $before = $this->fixture->snapshot();
+        $beforePack = $pack->getPackItems();
+        $controller->initProcess();
+        $this->assertSame($before, $this->fixture->snapshot());
+        $this->assertEquals($beforePack, \Pack::getPack((int)$this->fixture->product->id, 0)->getPackItems());
+    }
+
+    public function testSubmittedDownloadCannotTargetAnotherProduct()
+    {
+        $this->setMode('audit');
+        $_POST = ['virtual_product_id' => $this->fixture->download->id, 'type_product' => 0];
+        $controller = new \AdminProductsController();
+        $before = $this->fixture->snapshot();
+        $this->assertFalse($controller->updateDownloadProduct(new \Product()));
+        $this->assertSame(403, http_response_code());
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
+    public function testObserveRecordsEntityAndShopDenialsWithoutBlockingPreflight()
+    {
+        $this->setMode('audit');
+        $this->fixture->permissions('AdminCustomers', ['view' => 1]);
+        $controller = $this->customerImport([
+            $this->customerRow($this->fixture->customerA, $this->fixture->shopA),
+            $this->customerRow($this->fixture->customerB, $this->fixture->shopB),
+        ]);
+        $before = $this->fixture->snapshot();
+        $this->assertTrue($this->tester->invokeMethod($controller, 'preflightImport', ['customers']));
+        $this->assertSame([], $controller->errors);
+        $this->assertSame($before, $this->fixture->snapshot());
+        $reasons = array_column(\Db::getInstance()->executeS(
+            'SELECT reason FROM `'._DB_PREFIX_.'admin_authorization_event` WHERE id_employee='.(int)$this->fixture->employee->id." AND mode='audit'"
+        ), 'reason');
+        $this->assertContains('deny_permission', $reasons);
+        $this->assertContains('deny_scope', $reasons);
+    }
+
+    public function testObserveAuthorizationDenialDoesNotSkipUnsafeSourceValidation()
+    {
+        $this->setMode('audit');
+        $this->fixture->permissions('AdminProducts', ['view' => 1]);
+        $localPath = codecept_output_dir($this->fixture->tag.'-local.txt');
+        $this->fixture->writeFile($localPath, 'server-only fixture bytes');
+        $_POST = [
+            'entity' => 'products', 'filename' => $this->fixture->importFile([[$this->fixture->product->id, $localPath]]),
+            'importer' => 'buildin-csv', 'separator' => ',', 'multiple_value_separator' => ';',
+            'type_value' => ['id', 'file_url'],
+        ];
+        $controller = new \AdminImportController();
+        $before = $this->fixture->snapshot();
+        $this->assertFalse($this->tester->invokeMethod($controller, 'preflightImport', ['products']));
+        $this->assertSame(403, http_response_code());
+        $this->assertStringContainsString('public HTTP', implode(' ', $controller->errors));
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
+    public function testProtectEverythingRejectsTheEntireForeignShopBatch()
+    {
+        $this->setMode('strict');
+        $controller = $this->customerImport([
+            $this->customerRow($this->fixture->customerA, $this->fixture->shopA),
+            $this->customerRow($this->fixture->customerB, $this->fixture->shopB),
+        ]);
+        $before = $this->fixture->snapshot();
+        $this->assertFalse($this->tester->invokeMethod($controller, 'preflightImport', ['customers']));
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
+    private function setMode(string $mode): void
+    {
+        \Configuration::updateGlobalValue(AdminAuthorizationMode::CONFIG_MODE, $mode);
+        \Configuration::updateGlobalValue(AdminAuthorizationMode::CONFIG_FINGERPRINT, AdminOperationPolicyRegistry::getFingerprint());
+    }
+
+    private function customerImport(array $rows)
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        http_response_code(200);
+        $_GET = [];
+        $_POST = [
+            'entity' => 'customers', 'import' => '1', 'filename' => $this->fixture->importFile($rows),
+            'iso_lang' => \Context::getContext()->language->iso_code,
+            'importer' => 'buildin-csv', 'separator' => ',', 'multiple_value_separator' => ';',
+            'type_value' => ['id', 'firstname', 'lastname', 'email', 'passwd', 'id_shop', 'birthday', 'date_add', 'id_default_group'],
+        ];
+        $controller = new \AdminImportController();
+        $_POST['token'] = $controller->token;
+        return $controller;
+    }
+
+    private function customerRow(int $id, int $shop): array
+    {
+        $customer = new \Customer($id);
+        return [$id, 'Imported', 'Security', $customer->email, 'Imported-password-123', $shop, '', date('Y-m-d H:i:s'), 1];
+    }
+
+    private function imageContext(int $shop, ?int $product = null): AdminRequestContext
+    {
+        return new AdminRequestContext(
+            'AdminProductsController', 'AdminProducts', 'admin', null, AdminRequestContext::ORIGIN_CORE,
+            'POST', true, (int)$this->fixture->employee->id, (int)$this->fixture->profile->id,
+            [], ['id_shop' => $shop, 'id_image' => $this->fixture->image->id, 'id_product' => $product ?: $this->fixture->product->id],
+            ['contextType' => \Shop::getContext(), 'contextShopId' => $this->fixture->shopA]
+        );
+    }
+}

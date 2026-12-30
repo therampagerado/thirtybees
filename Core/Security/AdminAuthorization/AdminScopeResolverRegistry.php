@@ -40,6 +40,10 @@ class AdminScopeResolverRegistry
             'strategy' => 'order',
             'parameters' => ['id_order', 'id_order_detail', 'id_order_invoice', 'id_order_slip'],
         ],
+        'product_image_shop' => [
+            'strategy' => 'product_image_shop',
+            'parameters' => ['id_product', 'id_image', 'id_shop'],
+        ],
         'product_shop' => [
             'strategy' => 'product_or_image',
             'parameters' => ['id_product', 'id_image', 'id_product_attribute'],

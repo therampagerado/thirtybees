@@ -29,6 +29,8 @@
  *  PrestaShop is an internationally registered trademark & property of PrestaShop SA
  */
 
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationDecision;
+
 /**
  * Class AdminProductsControllerCore
  *
@@ -1166,33 +1168,12 @@ class AdminProductsControllerCore extends AdminController
             Tools::isSubmit('submitAddproduct') ||
             Tools::isSubmit('submitAddProductAndPreview')
         ) {
-            // Clean up possible product type changes.
-            $typeProduct = Tools::getIntValue('type_product');
             $idProduct = Tools::getIntValue('id_product');
 
             $this->id_object = $idProduct;
             $this->object = new Product($idProduct);
 
-            if ($typeProduct !== Product::PTYPE_PACK) {
-                $packs = Pack::getPacks($idProduct);
-                if ($packs) {
-                    foreach ($packs as $pack) {
-                        if (! $pack->delete()) {
-                            $this->errors[] = Tools::displayError('Cannot delete product pack items.');
-                        }
-                    }
-                }
-            }
-            if ($typeProduct !== Product::PTYPE_VIRTUAL) {
-                $idProductDownload = ProductDownload::getIdFromIdProduct($idProduct, false);
-
-                if ($idProductDownload) {
-                    $productDownload = new ProductDownload($idProductDownload);
-                    if (!$productDownload->delete()) {
-                        $this->errors[] = Tools::displayError('Cannot delete product download.');
-                    }
-                }
-            }
+            // Type-change cleanup belongs to the authorized save operation.
         }
 
         // Delete a product in the download folder
@@ -1538,6 +1519,31 @@ class AdminProductsControllerCore extends AdminController
     public function ajaxProcessUpdateProductImageShopAsso()
     {
         $idProduct = Tools::getIntValue('id_product');
+        $idImage = Tools::getIntValue('id_image');
+        $idShop = Tools::getIntValue('id_shop');
+        $token = Tools::getValue('token');
+        $imageProduct = (int)Db::getInstance()->getValue(
+            'SELECT id_product FROM `'._DB_PREFIX_.'image` WHERE id_image='.$idImage
+        );
+        $shopExists = (bool)Db::getInstance()->getValue(
+            'SELECT id_shop FROM `'._DB_PREFIX_.'shop` WHERE id_shop='.$idShop.' AND deleted=0'
+        );
+        // Request integrity and parent/child consistency are mandatory fixes.
+        // Permission and shop authority follow the configured policy rollout.
+        if (Tools::getRequestMethod() !== 'POST' || !is_string($token) || $token === ''
+            || !hash_equals((string)$this->token, $token)
+            || $idProduct <= 0 || $imageProduct !== $idProduct || !$shopExists
+        ) {
+            http_response_code(403);
+            $this->jsonError(Tools::displayError('Access denied.'));
+            return;
+        }
+        $decision = $this->enforceConfiguredAdminRequestAuthorization();
+        if ($decision !== null && !$decision->isAllowed()) {
+            http_response_code(403);
+            $this->jsonError(Tools::displayError('Access denied.'));
+            return;
+        }
         $conn = Db::getInstance();
         if (($idImage = Tools::getIntValue('id_image')) && ($idShop = Tools::getIntValue('id_shop'))) {
             if (Tools::getValue('active') == 'true') {
@@ -1914,6 +1920,9 @@ class AdminProductsControllerCore extends AdminController
      */
     public function processAdd()
     {
+        if (!$this->authorizeProductSave()) {
+            return false;
+        }
         $this->checkProduct();
 
         if (!empty($this->errors)) {
@@ -1993,9 +2002,54 @@ class AdminProductsControllerCore extends AdminController
     }
 
     /**
-     * Check that a saved product is valid
+     * Authorize a save before validation callbacks and type-change cleanup.
      * @throws PrestaShopException
      */
+    protected function authorizeProductSave(): bool
+    {
+        $token = Tools::getValue('token');
+        $id = Tools::getIntValue('id_product');
+        $employee = $this->context->employee;
+        $allowed = Tools::getRequestMethod() === 'POST' && is_string($token) && $token !== ''
+            && hash_equals((string)$this->token, $token);
+        if ($allowed && ($downloadId = Tools::getIntValue('virtual_product_id'))) {
+            $download = new ProductDownload($downloadId);
+            $allowed = Validate::isLoadedObject($download) && (int)$download->id_product === $id;
+        }
+        if ($allowed && !($id ? $this->hasEditPermission() : $this->hasAddPermission())) {
+            $allowed = !$this->shouldBlockAdminAuthorizationFailure(AdminAuthorizationDecision::DENY_PERMISSION);
+        }
+        if ($allowed && $id) {
+            $scope = (new \Thirtybees\Core\Security\AdminAuthorization\AdminScopeAuthorizer())->authorize(
+                $this->createAdminRequestAuthorizationContext(), 'product_shop', $employee
+            );
+            if (!$scope->isResolved() || !$scope->isAllowed()) {
+                $allowed = !$this->shouldBlockAdminAuthorizationFailure($scope->isResolved()
+                    ? AdminAuthorizationDecision::DENY_SCOPE : AdminAuthorizationDecision::DENY_SCOPE_UNRESOLVED);
+            }
+            $product = new Product($id);
+            if ($allowed && (Tools::getIntValue('type_product', $product->getType()) !== $product->getType()
+                || (Tools::getIsset('is_virtual') && Tools::getIntValue('is_virtual') !== (int)$product->is_virtual)
+                || ProductDownload::getIdFromIdProduct($id, false) || Pack::getPacks($id))
+            ) {
+                // Save callbacks can remove global pack/download data even
+                // when a request omits or contradicts the displayed type.
+                foreach (Product::getShopsByProduct($id) as $shop) {
+                    if (!$employee->hasAuthOnShop((int)$shop['id_shop'])) {
+                        $allowed = !$this->shouldBlockAdminAuthorizationFailure(AdminAuthorizationDecision::DENY_SCOPE);
+                        break;
+                    }
+                }
+            }
+        }
+        if (!$allowed) {
+            http_response_code(403);
+            $this->errors[] = Tools::displayError('Access denied.');
+        }
+        return $allowed;
+    }
+
+    /** @throws PrestaShopException */
     public function checkProduct()
     {
         $className = 'Product';
@@ -2282,6 +2336,14 @@ class AdminProductsControllerCore extends AdminController
         $idProductDownload = ProductDownload::getIdFromIdProduct($product->id, false);
         if (!$idProductDownload) {
             $idProductDownload = Tools::getIntValue('virtual_product_id');
+            if ($idProductDownload) {
+                $download = new ProductDownload($idProductDownload);
+                if (!Validate::isLoadedObject($download) || (int)$download->id_product !== (int)$product->id) {
+                    http_response_code(403);
+                    $this->errors[] = Tools::displayError('Access denied.');
+                    return false;
+                }
+            }
         }
 
         if (Tools::getValue('type_product') == Product::PTYPE_VIRTUAL
@@ -2465,6 +2527,9 @@ class AdminProductsControllerCore extends AdminController
      */
     public function processUpdate()
     {
+        if (!$this->authorizeProductSave()) {
+            return false;
+        }
         $existingProduct = $this->object;
 
         $this->checkProduct();

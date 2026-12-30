@@ -113,7 +113,7 @@ class AdminAuthorizationFindingPolicyTest extends Unit
     /** @return void */
     public function testProductImagePoliciesIncludePermissionAndShopScope()
     {
-        $this->assertPolicy('AdminProductsController', 'ajax:updateproductimageshopasso', AdminOperationPolicy::PERMISSION_EDIT, 'product_shop');
+        $this->assertPolicy('AdminProductsController', 'ajax:updateproductimageshopasso', AdminOperationPolicy::PERMISSION_EDIT, 'product_image_shop');
         $this->assertPolicy('AdminProductsController', 'ajax:deleteproductimage', AdminOperationPolicy::PERMISSION_DELETE, 'product_shop');
         $this->assertPolicy('AdminProductsController', 'ajax:addproductimage', AdminOperationPolicy::PERMISSION_ADD, 'product_shop');
     }
@@ -293,6 +293,26 @@ class AdminAuthorizationFindingPolicyTest extends Unit
 
         $this->assertSame('handler:postprocess.edit', $resolution->getOperationKey());
         $this->assertSame([AdminOperationPolicy::PERMISSION_EDIT], $resolution->getPolicy()->getPermissions());
+    }
+
+    public function testImportSubmitPresenceAlwaysRequiresAddPermission()
+    {
+        foreach (['', '0', '1'] as $value) {
+            foreach (['import', 'import_x', 'import_y'] as $key) {
+                $context = new AdminRequestContext(
+                    'AdminImportController', 'AdminImport', 'admin', null,
+                    AdminRequestContext::ORIGIN_CORE, 'POST', false, 1, 2,
+                    [], [$key => $value], ['table' => '', 'hasProcessAction' => false]
+                );
+                $resolution = (new AdminOperationResolver())->resolve(
+                    $context, AdminOperationPolicyRegistry::getPolicies('AdminImportController')
+                );
+                $this->assertSame('handler:postprocess.add', $resolution->getOperationKey());
+                $this->assertSame(['add'], $resolution->getPolicy()->getPermissions());
+                $this->assertSame(['POST'], $resolution->getPolicy()->getMethods());
+                $this->assertTrue($resolution->getPolicy()->isTokenRequired());
+            }
+        }
     }
 
     /**

@@ -1,6 +1,8 @@
 <?php
 include('config/config.php');
 
+\Thirtybees\Core\Security\AdminAuthorization\AdminFileManagerAuthorization::enforceMutation();
+
 $path_thumb = normalizePath(Tools::getValue('path_thumb', ''));
 if (! $path_thumb) {
     die('wrong path');

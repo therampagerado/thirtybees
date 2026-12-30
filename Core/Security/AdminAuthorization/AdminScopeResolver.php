@@ -51,6 +51,8 @@ class AdminScopeResolver
                 return $this->resolveShopGroup($context);
             case 'cart':
                 return $this->resolveCarts($context);
+            case 'product_image_shop':
+                return $this->resolveProductImageShop($context);
             case 'product_or_image':
                 return $this->resolveProducts($context);
             case 'product_download':
@@ -245,6 +247,32 @@ class AdminScopeResolver
             $shopIds[] = (int)$cart->id_shop;
         }
         return $this->narrowShopsToContext($context, $shopIds);
+    }
+
+    private function resolveProductImageShop(AdminRequestContext $context): AdminScopeResolution
+    {
+        $productId = $context->getRequestValue('id_product');
+        $imageId = $context->getRequestValue('id_image');
+        $shopId = $context->getRequestValue('id_shop');
+        foreach ([$productId, $imageId, $shopId] as $id) {
+            if (!is_scalar($id) || !Validate::isUnsignedId($id) || (int)$id <= 0) {
+                return AdminScopeResolution::unresolved('invalid_image_shop_identifiers');
+            }
+        }
+        // An image may legitimately be unassociated from the target shop.
+        // Read its authoritative parent independently of shop-context loading.
+        $imageProductId = (int)Db::getInstance()->getValue(
+            (new DbQuery())->select('id_product')->from('image')->where('id_image='.(int)$imageId)
+        );
+        $product = new Product((int)$productId);
+        $shop = new Shop((int)$shopId);
+        if (!$imageProductId || !$this->validObject($product) || !$this->validObject($shop)
+            || $imageProductId !== (int)$productId
+            || !$product->isAssociatedToShop((int)$shopId)
+        ) {
+            return AdminScopeResolution::unresolved('inconsistent_image_shop');
+        }
+        return $this->narrowShopsToContext($context, [(int)$shopId]);
     }
 
     private function resolveProducts(AdminRequestContext $context): AdminScopeResolution

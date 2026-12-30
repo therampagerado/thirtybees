@@ -234,3 +234,54 @@ php vendor/bin/codecept run Functional Back/AdminAuthorizationRuntimeCest.php --
 The runtime suite creates and removes restricted employee/profile, shop,
 customer, download, cart, and customization fixtures. Run it only against a
 disposable test installation, never a production database.
+
+## Back Office security regressions
+
+Structural safety fixes apply in every mode: initialization does not delete
+product files or packs; mutation request integrity, parent/child consistency,
+safe file sources and filemanager CSRF protection are mandatory.
+
+Added permission and shop checks follow the effective rollout mode. Observe
+records policy denials and continues through existing controller behavior.
+Protect core enforces them for core/bundled controllers; Protect everything
+enforces them for all controllers. Existing legacy authorization remains
+additive. Configuration overrides and fingerprint suspension use the same
+mode resolver as the common dispatch gate.
+
+In protection modes, CSV execution requires Import add permission plus
+add/edit permission for the selected entity. Truncation requires a superadmin.
+Customer/product imports preflight the entire file, including existing owners
+and requested shops, before processing a row. Imports with global effects
+require authority/context covering all shops; custom entity imports require a
+superadmin. In Observe these additional policy denials are logged without
+blocking. Source and data safety validation still runs after an observed
+policy denial and can reject the import in every mode.
+
+In protection modes, saving a product with global pack/download data requires
+authority over every sharing shop. Observe records that shop denial without
+adding a new restriction. Submitted download identifiers must belong to the
+product in every mode.
+
+Virtual-product file sources must use public HTTP(S) addresses on standard
+ports. Local files, PHP streams, credentials in URLs and private/reserved
+network destinations are rejected. Redirects are checked again and DNS is
+pinned for each transfer. Existing downloads are retained until replacement
+bytes and metadata have been saved successfully.
+
+Filemanager mutations require POST and an employee-bound token. The dialog
+supplies that token to uploads and AJAX mutations. ZIP entries are checked
+before extraction so a rejected archive creates no partial files.
+
+After deploying the new classes, clear the application cache to regenerate
+the class index. Run these checks using the existing configured shop database:
+
+```console
+php vendor/bin/codecept run Unit --filter '(AdminAuthorization|AdminOperation|AdminRequest|AdminScope|AdminImportFileDownloader)' -c codeception.local.yml --no-colors
+php vendor/bin/codecept run Integration AdminBackOfficeSecurityTest.php -c codeception.local.yml --no-colors
+php vendor/bin/codecept run Functional Back/AdminSecurityRegressionCest.php -c codeception.local.yml --no-colors
+```
+
+These tests use Codeception, the configured MySQL database and actual shop
+models. HTTP transport unit tests use Guzzle's mock handler. Integration
+fixtures roll back; HTTP fixtures are removed after each test. No SQLite
+extension, database or standalone bootstrap is required.

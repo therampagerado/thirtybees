@@ -84,6 +84,13 @@ if (Tools::isSubmit('submit')) {
 			var ext_img = new Array('<?php echo implode("','", getFileExtensions('image'))?>');
 			var allowed_ext = new Array('<?php echo implode("','", getFileExtensions())?>');
 			var loading_bar = true;
+			// Attach the employee-bound token to filemanager mutations.
+			var filemanagerToken = <?php echo json_encode(\Thirtybees\Core\Security\AdminAuthorization\AdminFileManagerAuthorization::getToken()); ?>;
+			$.ajaxPrefilter(function(options) {
+				if (/^(execute|ajax_calls)\.php(\?|$)/.test(options.url) && options.type.toUpperCase() === 'POST') {
+					options.data = (options.data ? options.data + '&' : '') + 'token=' + encodeURIComponent(filemanagerToken);
+				}
+			});
 			//dropzone config
 			Dropzone.options.myAwesomeDropzone = {
 				dictInvalidFileType: "<?php echo lang_Error_extension; ?>",
@@ -137,6 +144,7 @@ if (Tools::isSubmit('submit')) {
         <div class="space10"></div>
         <div class="space10"></div>
                     <form action="dialog.php" method="post" enctype="multipart/form-data" id="myAwesomeDropzone" class="dropzone">
+                        <input type="hidden" name="token" value="<?php echo Tools::safeOutput(\Thirtybees\Core\Security\AdminAuthorization\AdminFileManagerAuthorization::getToken()); ?>"/>
                         <input type="hidden" name="path" value="<?php echo Tools::safeOutput($subdir); ?>"/>
                         <input type="hidden" name="path_thumb" value="<?php echo Tools::safeOutput($subdir); ?>"/>
 

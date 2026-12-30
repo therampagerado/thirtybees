@@ -32,6 +32,9 @@
 use Thirtybees\Core\Import\CSVDataSource;
 use Thirtybees\Core\Import\DataSourceInterface;
 use Thirtybees\Core\Import\ImportEntityType;
+use Thirtybees\Core\Security\AdminAuthorization\AdminImportAuthorization;
+use Thirtybees\Core\Security\AdminAuthorization\AdminImportAuthorizationException;
+use Thirtybees\Core\Security\AdminAuthorization\AdminImportFileDownloader;
 
 /**
  * Class AdminImportControllerCore
@@ -692,6 +695,10 @@ class AdminImportControllerCore extends AdminController
      */
     public function ajaxProcessuploadCsv()
     {
+        if (!$this->authorizeImportRequest()) {
+            $this->ajaxDie(json_encode(['error' => $this->errors]));
+            return;
+        }
         $filenamePrefix = date('YmdHis').'-';
         $filename = preg_replace('/[^A-Za-z0-9._\-]/', '', $_FILES['file']['name']);
         $extensions = array_keys($this->getFileExtensions());
@@ -1256,9 +1263,15 @@ class AdminImportControllerCore extends AdminController
      */
     public function importByGroups($offset = false, $limit = false, &$results = null, $validateOnly = false, $moreStep = 0)
     {
+        if (!$this->authorizeImportRequest()) {
+            return;
+        }
         // Check if the CSV file exist
         if (Tools::getValue('filename')) {
             $entityType = $this->getSelectedEntity();
+            if (!$this->preflightImport($entityType)) {
+                return;
+            }
             $shopIsFeatureActive = Shop::isFeatureActive();
             // If i am a superadmin, i can truncate table (ONLY IF OFFSET == 0 or false and NOT FOR VALIDATION MODE!)
             if (!$offset && !$moreStep && !$validateOnly && (($shopIsFeatureActive && $this->context->employee->isSuperAdmin()) || !$shopIsFeatureActive) && Tools::getValue('truncate')) {
@@ -1373,6 +1386,66 @@ class AdminImportControllerCore extends AdminController
      *
      * @throws PrestaShopException
      */
+    protected function preflightImport(string $entityType): bool
+    {
+        try {
+            $authorization = new AdminImportAuthorization($this->context->employee);
+            try {
+                $authorization->authorizeEntity($entityType, (bool)Tools::getValue('truncate'));
+            } catch (AdminImportAuthorizationException $e) {
+                if ($this->shouldBlockAdminAuthorizationFailure($e->getReason())) {
+                    throw $e;
+                }
+            }
+            $this->receiveTab();
+            $source = $this->openDataSource();
+            try {
+                while ($row = $source->getRow()) {
+                    if (count($row) === 1 && $row[0] === null) {
+                        continue;
+                    }
+                    $info = static::getMaskedRow($row);
+                    try {
+                        $authorization->authorizeRow($entityType, $info, $this->multiple_value_separator);
+                    } catch (AdminImportAuthorizationException $e) {
+                        if ($this->shouldBlockAdminAuthorizationFailure($e->getReason())) {
+                            throw $e;
+                        }
+                    }
+                    if ($entityType === static::ENTITY_TYPE_PRODUCTS && !empty($info['file_url'])) {
+                        (new AdminImportFileDownloader())->validateUrl($info['file_url']);
+                    }
+                }
+            } finally {
+                $source->close();
+            }
+            return true;
+        } catch (PrestaShopException $e) {
+            http_response_code(403);
+            $this->errors[] = $e->getMessage();
+            return false;
+        }
+    }
+
+    protected function authorizeImportRequest(): bool
+    {
+        $token = Tools::getValue('token');
+        if (Tools::getRequestMethod() !== 'POST'
+            || !is_string($token) || $token === '' || !hash_equals((string)$this->token, $token)
+        ) {
+            http_response_code(403);
+            $this->errors[] = Tools::displayError('Access denied.');
+            return false;
+        }
+        $decision = $this->enforceConfiguredAdminRequestAuthorization();
+        if ($decision !== null && !$decision->isAllowed()) {
+            http_response_code(403);
+            $this->errors[] = Tools::displayError('Access denied.');
+            return false;
+        }
+        return true;
+    }
+
     protected function truncateTables($entityType)
     {
         // Delegate truncate functionality to entity type
@@ -1715,6 +1788,7 @@ class AdminImportControllerCore extends AdminController
      */
     protected function receiveTab()
     {
+        static::$columnMask = [];
         $typeValue = Tools::getValue('type_value') ? Tools::getValue('type_value') : [];
         foreach ($typeValue as $nb => $type) {
             if ($type != 'no') {
@@ -2657,22 +2731,32 @@ class AdminImportControllerCore extends AdminController
                     StockAvailable::setProductOutOfStock((int) $product->id, (int)$info['out_of_stock']);
                 }
 
-                if ($productDownloadId = ProductDownload::getIdFromIdProduct((int) $product->id)) {
-                    $productDownload = new ProductDownload($productDownloadId);
-
-                    $productDownload->delete(true);
-                }
-
-                if ($product->getType() == Product::PTYPE_VIRTUAL) {
-                    $productDownload = new ProductDownload();
+                if ($product->getType() == Product::PTYPE_VIRTUAL && !empty($info['file_url'])) {
+                    $oldDownloadId = ProductDownload::getIdFromIdProduct((int)$product->id);
+                    $productDownload = new ProductDownload($oldDownloadId ?: null);
+                    $oldFilename = $productDownload->filename;
                     $productDownload->filename = ProductDownload::getNewFilename();
-                    Tools::copy($info['file_url'], _PS_DOWNLOAD_DIR_.$productDownload->filename);
+                    (new AdminImportFileDownloader())->copy($info['file_url'], _PS_DOWNLOAD_DIR_.$productDownload->filename);
                     $productDownload->id_product = (int) $product->id;
                     $productDownload->nb_downloadable = (int) $info['nb_downloadable'];
                     $productDownload->date_expiration = Tools::getDateFromDateFormat(Tools::getValue('date_format', 'Y-m-d'), $info['date_expiration']);
                     $productDownload->nb_days_accessible = (int) $info['nb_days_accessible'];
                     $productDownload->display_filename = basename($info['file_url']);
-                    $productDownload->add();
+                    try {
+                        if (!$productDownload->save()) {
+                            throw new PrestaShopException('Unable to register the product file');
+                        }
+                    } catch (Throwable $e) {
+                        @unlink(_PS_DOWNLOAD_DIR_.$productDownload->filename);
+                        throw $e;
+                    }
+                    if ($oldFilename && $oldFilename !== $productDownload->filename) {
+                        @unlink(_PS_DOWNLOAD_DIR_.$oldFilename);
+                    }
+                } elseif ($product->getType() != Product::PTYPE_VIRTUAL
+                    && ($productDownloadId = ProductDownload::getIdFromIdProduct((int)$product->id))
+                ) {
+                    (new ProductDownload((int)$productDownloadId))->delete(true);
                 }
             }
         }
