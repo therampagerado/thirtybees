@@ -104,6 +104,7 @@ class AdminAuthorizationEventRepository
     public function getSummary(?string $fingerprint = null): array
     {
         $empty = [
+            'summaryAvailable' => false,
             'eventRows' => 0,
             'eventHits' => 0,
             'coreUnknown' => 0,
@@ -124,11 +125,10 @@ class AdminAuthorizationEventRepository
             return $empty;
         }
 
-        $fingerprint = $fingerprint ?: AdminOperationPolicyRegistry::getFingerprint();
         $isCore = "`origin` IN ('core', 'bundled_module')";
         $isThirdParty = "`origin` = 'third_party_module'";
         try {
-            $row = \Db::readOnly()->getRow(
+            $row = $this->readSummary(
                 'SELECT COUNT(*) AS `eventRows`, COALESCE(SUM(`hit_count`), 0) AS `eventHits`, '
                 ."COALESCE(SUM(`reason` = 'deny_unknown_operation' AND $isCore), 0) AS `coreUnknown`, "
                 ."COALESCE(SUM(`reason` = 'deny_unknown_operation' AND $isThirdParty), 0) AS `thirdPartyUnknown`, "
@@ -144,16 +144,31 @@ class AdminAuthorizationEventRepository
                 ."COALESCE(SUM(`event` = 'controller_run_override' AND $isCore), 0) AS `coreRunOverrides`, "
                 ."COALESCE(SUM(`event` = 'controller_run_override' AND $isThirdParty), 0) AS `thirdPartyRunOverrides` "
                 .'FROM `'._DB_PREFIX_.'admin_authorization_event` '
-                ."WHERE `policy_fingerprint` = '".pSQL($fingerprint)."'"
+                .($fingerprint !== null ? "WHERE `policy_fingerprint` = '".pSQL($fingerprint)."'" : '')
             );
         } catch (Throwable $e) {
             return $empty;
         }
 
-        foreach ($empty as $key => $value) {
+        if (!is_array($row) || !array_key_exists('eventRows', $row)) {
+            return $empty;
+        }
+        foreach (array_diff(array_keys($empty), ['summaryAvailable']) as $key) {
+            if (!array_key_exists($key, $row) || !is_numeric($row[$key])) {
+                return array_replace($empty, ['summaryAvailable' => false]);
+            }
+        }
+        foreach (array_diff(array_keys($empty), ['summaryAvailable']) as $key) {
             $empty[$key] = (int)($row[$key] ?? 0);
         }
+        $empty['summaryAvailable'] = true;
         return $empty;
+    }
+
+    /** @return array|false */
+    protected function readSummary(string $sql)
+    {
+        return \Db::readOnly()->getRow($sql);
     }
 
     /**
@@ -172,8 +187,7 @@ class AdminAuthorizationEventRepository
                 .'`module`, `method`, `id_profile` AS `profile`, `ambiguous`, `hit_count` AS `hits`, '
                 .'`first_seen` AS `firstSeen`, `last_seen` AS `lastSeen` '
                 .'FROM `'._DB_PREFIX_.'admin_authorization_event` '
-                ."WHERE `policy_fingerprint` = '".pSQL(AdminOperationPolicyRegistry::getFingerprint())."' "
-                ."AND (`reason` IN ('deny_unknown_operation', 'deny_method', 'deny_scope_unresolved', 'deny_ambiguous_request', 'legacy_direct_endpoint') OR `ambiguous` = 1 OR `event` = 'controller_run_override') "
+                ."WHERE (`reason` IN ('deny_unknown_operation', 'deny_method', 'deny_scope_unresolved', 'deny_ambiguous_request', 'legacy_direct_endpoint') OR `ambiguous` = 1 OR `event` = 'controller_run_override') "
                 .'ORDER BY `last_seen` DESC LIMIT '.$limit
             );
         } catch (Throwable $e) {
@@ -182,7 +196,7 @@ class AdminAuthorizationEventRepository
     }
 
     /**
-     * Clears reviewed observations for the active policy generation. A still
+     * Clears the observation period across policy revisions. A still
      * active caller will recreate its row on the next request.
      */
     public function clearCurrentFingerprint(): bool
@@ -193,7 +207,7 @@ class AdminAuthorizationEventRepository
         try {
             return \Db::getInstance()->delete(
                 'admin_authorization_event',
-                "`policy_fingerprint` = '".pSQL(AdminOperationPolicyRegistry::getFingerprint())."'"
+                '1'
             );
         } catch (Throwable $e) {
             return false;

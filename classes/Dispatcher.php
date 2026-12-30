@@ -858,13 +858,14 @@ class DispatcherCore
         // Instantiate controller
         $controller = ServiceLocator::getInstance()->getController($controllerClass);
 
-        // Execute hook dispatcher
-        Hook::triggerEvent('actionDispatcher', $paramsHookActionDispatcher);
-
         // Running controller
         if ($controller instanceof AdminController) {
-            (new \Thirtybees\Core\Security\AdminAuthorization\AdminControllerDispatchGuard())->run($controller);
+            (new \Thirtybees\Core\Security\AdminAuthorization\AdminControllerDispatchGuard())->run($controller, null,
+                static function () use ($paramsHookActionDispatcher) {
+                    Hook::triggerEvent('actionDispatcher', $paramsHookActionDispatcher);
+                });
         } else {
+            Hook::triggerEvent('actionDispatcher', $paramsHookActionDispatcher);
             $controller->run();
         }
     }

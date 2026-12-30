@@ -64,6 +64,51 @@ class AdminSecurityRegressionCest
         }
     }
 
+    public function testWarehouseDenialsLeaveRowsAssociationsAndFilesUnchanged(FunctionalTester $I)
+    {
+        $own = $this->fixture->warehouse([$this->fixture->shopA]);
+        $foreign = $this->fixture->warehouse([$this->fixture->shopB]);
+        $this->fixture->permissions('AdminWarehouses', ['view' => 1, 'edit' => 1, 'delete' => 1]);
+        $I->amLoggedInToBackOfficeAs($this->fixture->employee->email, $this->fixture->password);
+        $token = $I->getAdminTokenForEmployee('AdminWarehouses', $this->fixture->employee->id);
+        $snapshot = static function () use ($own, $foreign) {
+            return [\Db::getInstance()->executeS('SELECT * FROM `'._DB_PREFIX_.'warehouse` WHERE id_warehouse IN ('.$own.','.$foreign.') ORDER BY id_warehouse', true, false),
+                \Db::getInstance()->executeS('SELECT * FROM `'._DB_PREFIX_.'warehouse_shop` WHERE id_warehouse IN ('.$own.','.$foreign.') ORDER BY id_warehouse,id_shop', true, false)];
+        };
+        $before = $snapshot();
+        $file = hash_file('sha256', $this->fixture->downloadPath);
+        foreach (['core_strict', 'strict'] as $mode) {
+            $this->setMode($mode);
+            $I->amOnPage('/admin-dev/index.php?controller=AdminWarehouses&deletewarehouse&id_warehouse='.$foreign.'&token='.$token);
+            $I->seeResponseCodeIs(403);
+            $I->seeInSource('deny_scope');
+            $I->assertSame($before, $snapshot());
+            $I->sendAjaxPostRequest('/admin-dev/index.php?controller=AdminWarehouses&token='.$token,
+                ['submitBulkdeletewarehouse' => 1, 'warehouseBox' => [$own, $foreign]]);
+            $I->seeResponseCodeIs(403);
+            $I->assertSame($before, $snapshot());
+            $I->sendAjaxPostRequest('/admin-dev/index.php?controller=AdminWarehouses&token='.$token,
+                ['submitAddwarehouse' => 1, 'id_warehouse' => $own, 'checkBoxShopAsso_warehouse' => [$this->fixture->shopB => 1]]);
+            $I->seeResponseCodeIs(403);
+            $I->assertSame($before, $snapshot());
+            $I->assertSame($file, hash_file('sha256', $this->fixture->downloadPath));
+        }
+    }
+
+    public function testNativeCustomerDeleteConfirmationWorksInProtectiveModes(FunctionalTester $I)
+    {
+        $this->fixture->permissions('AdminCustomers', ['view' => 1, 'delete' => 1]);
+        $I->amLoggedInToBackOfficeAs($this->fixture->employee->email, $this->fixture->password);
+        $token = $I->getAdminTokenForEmployee('AdminCustomers', $this->fixture->employee->id);
+        foreach (['core_strict', 'strict'] as $mode) {
+            $this->setMode($mode);
+            $I->sendAjaxPostRequest('/admin-dev/index.php?controller=AdminCustomers&deletecustomer&id_customer='.$this->fixture->customerA.'&token='.$token,
+                ['deleteMode' => 'deleted']);
+            $I->assertSame('1', (string)\Db::getInstance()->getValue('SELECT deleted FROM `'._DB_PREFIX_.'customer` WHERE id_customer='.(int)$this->fixture->customerA, false));
+            \Db::getInstance()->update('customer', ['deleted' => 0], 'id_customer='.(int)$this->fixture->customerA);
+        }
+    }
+
     public function testDisplayMutationCannotRunWithViewPermission(FunctionalTester $I)
     {
         $this->fixture->permissions('AdminPerformance', ['view' => 1]);

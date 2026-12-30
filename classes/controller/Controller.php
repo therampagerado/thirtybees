@@ -193,7 +193,16 @@ abstract class ControllerCore
      */
     public function run()
     {
+        // This check is outside init()/checkAccess(), which modules can override.
+        if ($this instanceof AdminController && !$this->authorizeAdminDispatch()) {
+            $this->displayAdminAuthorizationDenial();
+            return;
+        }
         $this->init();
+        if ($this instanceof AdminController && !$this->authorizeAdminDispatch()) {
+            $this->displayAdminAuthorizationDenial();
+            return;
+        }
         if ($this->checkAccess()) {
             if (!$this->content_only && ($this->display_header || (isset($this->className) && $this->className))) {
                 $this->setMedia();

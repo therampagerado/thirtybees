@@ -18,7 +18,7 @@ class AdminControllerDispatchGuard
         $this->audit = $audit ?: new AdminAuthorizationAudit();
     }
 
-    public function run(AdminController $controller, ?string $mode = null): void
+    public function run(AdminController $controller, ?string $mode = null, ?callable $beforeRun = null): void
     {
         $declaringClass = (new ReflectionMethod($controller, 'run'))->getDeclaringClass()->getName();
         if ($declaringClass !== 'ControllerCore') {
@@ -42,6 +42,13 @@ class AdminControllerDispatchGuard
                 echo json_encode(['success' => false, 'error' => AdminAuthorizationDecision::DENY_LIFECYCLE_OVERRIDE]);
                 return;
             }
+        }
+        if (!$controller->authorizeAdminDispatch($mode)) {
+            $controller->displayAdminAuthorizationDenial();
+            return;
+        }
+        if ($beforeRun !== null) {
+            $beforeRun();
         }
         $controller->run();
     }

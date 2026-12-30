@@ -371,13 +371,6 @@ class AdminControllerCore extends Controller implements DatasetQuery
 
         $this->timer_start = $timer_start;
 
-        $messageCachePath = _PS_CACHE_DIR_.'/'.static::MESSAGE_CACHE_PATH
-                            .'-'.Tools::getValue('token');
-        if (is_readable($messageCachePath)) {
-            include $messageCachePath;
-            unlink($messageCachePath);
-        }
-
         $this->controller_type = 'admin';
         $this->controller_name = get_class($this);
         if (strpos($this->controller_name, 'Controller')) {
@@ -4107,37 +4100,7 @@ class AdminControllerCore extends Controller implements DatasetQuery
             $this->ajax = '1';
         }
 
-        /* Server Params */
-        $protocol_link = Tools::usingSecureMode() ? 'https://' : 'http://';
-        $protocol_content = Tools::usingSecureMode() ? 'https://' : 'http://';
-
-        $this->context->link = new Link($protocol_link, $protocol_content);
-
-        if (isset($_GET['logout'])) {
-            $this->context->employee->logout();
-        }
-
-        if (isset($this->context->cookie->last_activity)) {
-            $shortExpire = defined('_TB_COOKIE_SHORT_EXPIRE_') ? _TB_COOKIE_SHORT_EXPIRE_ : 900;
-            if ((int) $this->context->cookie->last_activity + (int) $shortExpire < time()) {
-                $this->context->employee->logout();
-            } else {
-                $this->context->cookie->last_activity = time();
-            }
-        }
-
-        if ($this->controller_name != 'AdminLogin' && (!isset($this->context->employee) || !$this->context->employee->isLoggedBack())) {
-            if (isset($this->context->employee)) {
-                $this->context->employee->logout();
-            }
-
-            $email = false;
-            if (Tools::getValue('email') && Validate::isEmail(Tools::getValue('email'))) {
-                $email = Tools::getValue('email');
-            }
-
-            Tools::redirectAdmin($this->context->link->getAdminLink('AdminLogin').((!isset($_GET['logout']) && $this->controller_name != 'AdminNotFound' && Tools::getValue('controller')) ? '&redirect='.$this->controller_name : '').($email ? '&email='.$email : ''));
-        }
+        $this->initializeAdminEmployeeSession();
 
         // Set current index
         $current_index = 'index.php'.(($controller = Tools::getValue('controller')) ? '?controller='.$controller : '');
@@ -4164,6 +4127,14 @@ class AdminControllerCore extends Controller implements DatasetQuery
         }
 
         $this->auditAdminRequestAuthorization();
+
+        $messageCachePath = _PS_CACHE_DIR_.'/'.static::MESSAGE_CACHE_PATH
+                            .'-'.Tools::getValue('token');
+        if (is_readable($messageCachePath)) {
+            include $messageCachePath;
+            unlink($messageCachePath);
+        }
+
 
         if ($this->ajax && method_exists($this, 'ajaxPreprocess')) {
             $this->ajaxPreProcess();
@@ -4196,6 +4167,107 @@ class AdminControllerCore extends Controller implements DatasetQuery
         $this->initModal();
     }
 
+    /** @var bool */
+    private $adminEmployeeSessionInitialized = false;
+
+    /** @var bool|null */
+    private $adminDispatchAllowed;
+    private $adminDispatchRequest;
+    private $adminDispatchMode;
+
+    /** Session setup is shared by the external gate and the legacy lifecycle. */
+    private function initializeAdminEmployeeSession(): void
+    {
+        if ($this->adminEmployeeSessionInitialized) {
+            return;
+        }
+        $this->adminEmployeeSessionInitialized = true;
+        /* Server Params */
+        $protocol_link = Tools::usingSecureMode() ? 'https://' : 'http://';
+        $protocol_content = Tools::usingSecureMode() ? 'https://' : 'http://';
+
+        $this->context->link = new Link($protocol_link, $protocol_content);
+
+        if (isset($_GET['logout'])) {
+            $this->context->employee->logout();
+        }
+
+        if (isset($this->context->cookie->last_activity)) {
+            $shortExpire = defined('_TB_COOKIE_SHORT_EXPIRE_') ? _TB_COOKIE_SHORT_EXPIRE_ : 900;
+            if ((int) $this->context->cookie->last_activity + (int) $shortExpire < time()) {
+                $this->context->employee->logout();
+            } else {
+                $this->context->cookie->last_activity = time();
+            }
+        }
+
+        if ($this->controller_name != 'AdminLogin' && (!isset($this->context->employee) || !$this->context->employee->isLoggedBack())) {
+            if (isset($this->context->employee)) {
+                $this->context->employee->logout();
+            }
+
+            $email = false;
+            if (Tools::getValue('email') && Validate::isEmail(Tools::getValue('email'))) {
+                $email = Tools::getValue('email');
+            }
+
+            Tools::redirectAdmin($this->context->link->getAdminLink('AdminLogin').((!isset($_GET['logout']) && $this->controller_name != 'AdminNotFound' && Tools::getValue('controller')) ? '&redirect='.$this->controller_name : '').($email ? '&email='.$email : ''));
+        }
+
+    }
+
+    /** Mandatory boundary invoked before any overridable controller lifecycle. */
+    final public function authorizeAdminDispatch(?string $mode = null): bool
+    {
+        if ($this->adminDispatchAllowed !== null) {
+            if ($this->adminDispatchAllowed && $this->adminDispatchRequest !== null
+                && $this->adminDispatchRequest !== [$_GET, $_POST, $_FILES, $_SERVER['REQUEST_METHOD'] ?? 'GET']) {
+                $this->centralAuthorizationDecision = new AdminAuthorizationDecision(false, true,
+                    AdminAuthorizationDecision::DENY_AMBIGUOUS, $this->adminDispatchMode, 'authorization:changed-request');
+                try {
+                    (new AdminAuthorizationAudit())->recordDecision($this->createAdminRequestAuthorizationContext(),
+                        new \Thirtybees\Core\Security\AdminAuthorization\AdminOperationResolution('authorization:changed-request', '',
+                            \Thirtybees\Core\Security\AdminAuthorization\AdminOperationResolution::SOURCE_UNKNOWN, null, true),
+                        $this->centralAuthorizationDecision);
+                } catch (Throwable $e) {
+                    // Failure to store diagnostics must not weaken the denial.
+                }
+                return $this->adminDispatchAllowed = false;
+            }
+            return $this->adminDispatchAllowed;
+        }
+        $mode = $mode ?? AdminRequestAuthorizer::getConfiguredMode();
+        $this->adminDispatchMode = $mode;
+        if ($mode === AdminRequestAuthorizer::MODE_AUDIT) {
+            return $this->adminDispatchAllowed = true;
+        }
+        try {
+            $context = $this->createAdminRequestAuthorizationContext();
+            if ($this->isAdminRequestAuthorizationExempt($context)
+                || !$this->shouldEnforceAdminRequestAuthorization($context, $mode)) {
+                return $this->adminDispatchAllowed = true;
+            }
+            $this->initializeAdminEmployeeSession();
+            $decision = $this->enforceConfiguredAdminRequestAuthorization($mode);
+            $this->adminDispatchRequest = [$_GET, $_POST, $_FILES, $_SERVER['REQUEST_METHOD'] ?? 'GET'];
+            return $this->adminDispatchAllowed = $decision === null || $decision->isAllowed();
+        } catch (Throwable $e) {
+            return $this->adminDispatchAllowed = false;
+        }
+    }
+
+    final public function displayAdminAuthorizationDenial(): void
+    {
+        http_response_code(403);
+        if (!headers_sent()) {
+            header('Cache-Control: no-store');
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        echo json_encode(['success' => false, 'error' => $this->centralAuthorizationDecision
+            ? $this->centralAuthorizationDecision->getReason()
+            : AdminAuthorizationDecision::DENY_UNKNOWN_OPERATION]);
+    }
+
     /**
      * Declarative policies for custom controller operations. The central
      * registry supplies reviewed core policies; controllers can add or replace
@@ -4206,6 +4278,19 @@ class AdminControllerCore extends Controller implements DatasetQuery
     protected function getAdminRequestAuthorizationPolicies(): array
     {
         return [];
+    }
+
+    /** @return array<string, \Thirtybees\Core\Security\AdminAuthorization\AdminModuleScopeResolver> */
+    protected function getAdminRequestAuthorizationScopeResolvers(): array
+    {
+        return [];
+    }
+
+    private function createAdminRequestEnforcer(): AdminRequestEnforcer
+    {
+        return new AdminRequestEnforcer(new \Thirtybees\Core\Security\AdminAuthorization\AdminScopeAuthorizer(
+            null, $this->getAdminRequestAuthorizationScopeResolvers()
+        ));
     }
 
     /**
@@ -4233,7 +4318,7 @@ class AdminControllerCore extends Controller implements DatasetQuery
                     $employee = isset($this->context->employee) && $this->context->employee instanceof Employee
                         ? $this->context->employee
                         : null;
-                    $shadow = (new AdminRequestEnforcer())->enforce(
+                    $shadow = $this->createAdminRequestEnforcer()->enforce(
                         $context,
                         $resolution,
                         $employee,
@@ -4308,7 +4393,7 @@ class AdminControllerCore extends Controller implements DatasetQuery
         $employee = isset($this->context->employee) && $this->context->employee instanceof Employee
             ? $this->context->employee
             : null;
-        $decision = (new AdminRequestEnforcer())->enforce(
+        $decision = $this->createAdminRequestEnforcer()->enforce(
             $context,
             $resolution,
             $employee,
@@ -4326,9 +4411,9 @@ class AdminControllerCore extends Controller implements DatasetQuery
      *
      * @return AdminAuthorizationDecision|null
      */
-    protected function enforceConfiguredAdminRequestAuthorization(): ?AdminAuthorizationDecision
+    final protected function enforceConfiguredAdminRequestAuthorization(?string $mode = null): ?AdminAuthorizationDecision
     {
-        $mode = AdminRequestAuthorizer::getConfiguredMode();
+        $mode = $mode ?? AdminRequestAuthorizer::getConfiguredMode();
         if ($mode === AdminRequestAuthorizer::MODE_AUDIT) {
             return null;
         }
@@ -4351,7 +4436,7 @@ class AdminControllerCore extends Controller implements DatasetQuery
             $employee = isset($this->context->employee) && $this->context->employee instanceof Employee
                 ? $this->context->employee
                 : null;
-            $this->centralAuthorizationDecision = (new AdminRequestEnforcer())->enforce(
+            $this->centralAuthorizationDecision = $this->createAdminRequestEnforcer()->enforce(
                 $context,
                 $resolution,
                 $employee,

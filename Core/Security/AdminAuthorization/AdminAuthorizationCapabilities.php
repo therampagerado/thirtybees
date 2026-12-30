@@ -16,7 +16,7 @@ namespace Thirtybees\Core\Security\AdminAuthorization;
  */
 class AdminAuthorizationCapabilities
 {
-    const SCHEMA_VERSION = 6;
+    const SCHEMA_VERSION = 7;
 
     /**
      * @return array<string, bool|int>

@@ -1,6 +1,11 @@
 {extends file="helpers/view/view.tpl"}
 
 {block name="override_tpl"}
+{if !$authorization_readiness.summaryAvailable}
+  <div class="alert alert-warning">
+    {l s='Authorization findings could not be read. Protection cannot be increased until diagnostics are available.'}
+  </div>
+{/if}
 {if $authorization_mode.suspended}
   <div class="alert alert-warning">
     <strong>{l s='Protection was returned to Observe.'}</strong>
@@ -79,6 +84,8 @@
   <div class="panel-heading"><i class="icon-list"></i> {l s='New authorization findings'}</div>
   {if !$authorization_readiness.tableAvailable}
     <div class="alert alert-warning">{l s='The structured authorization event table is not installed yet. Run the core database upgrade, then reload this page.'}</div>
+  {elseif !$authorization_readiness.summaryAvailable}
+    <div class="alert alert-warning">{l s='The observation summary is unavailable. Reload after resolving the database error.'}</div>
   {elseif $authorization_event_list}
     {$authorization_event_list}
     <form method="post" action="{$authorization_form_action|escape:'html':'UTF-8'}" class="form-inline">
@@ -93,7 +100,7 @@
       <div class="clearfix"></div>
     </form>
   {else}
-    <div class="alert alert-success">{l s='No findings were recorded for the current authorization policy.'}</div>
+    <div class="alert alert-success">{l s='No findings were recorded in the current observation period.'}</div>
   {/if}
 </div>
 {/block}

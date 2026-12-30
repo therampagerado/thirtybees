@@ -45,7 +45,8 @@ class AdminAuthorizationControllerCore extends AdminController implements Initia
         $this->list_no_link = true;
         $this->noLink = true;
         $this->_use_found_rows = false;
-        $this->_where = " AND a.`policy_fingerprint` = '".pSQL(AdminOperationPolicyRegistry::getFingerprint())."'";
+        // Policy revisions suspend enforcement, but observations remain until
+        // the superadmin explicitly begins a fresh observation period.
 
         $this->fields_list = [
             'event' => [
@@ -225,7 +226,7 @@ class AdminAuthorizationControllerCore extends AdminController implements Initia
                     'selectable' => $effectiveRank >= 2 || $readiness['fullEnforcementReady'],
                 ],
             ],
-            'authorization_event_list' => $readiness['tableAvailable'] ? $this->renderList() : '',
+            'authorization_event_list' => $readiness['tableAvailable'] && $readiness['summaryAvailable'] ? $this->renderList() : '',
             'authorization_form_action' => $this->context->link->getAdminLink('AdminAuthorization'),
             'authorization_token' => $this->token,
         ];

@@ -21,6 +21,7 @@ class AdminSecurityFixtures
     private $savedStatics = [];
     private $templateDirectories;
     private $files = [];
+    private $warehouseIds = [];
 
     public function __construct()
     {
@@ -150,6 +151,20 @@ class AdminSecurityFixtures
         return $filename;
     }
 
+    public function warehouse(array $shops): int
+    {
+        $db = \Db::getInstance();
+        $this->must($db->insert('warehouse', ['id_address' => 0, 'id_employee' => (int)$this->employee->id,
+            'id_currency' => (int)\Configuration::get('PS_CURRENCY_DEFAULT'), 'reference' => $this->tag,
+            'name' => $this->tag, 'management_type' => 'WA', 'deleted' => 0]));
+        $id = (int)$db->Insert_ID();
+        $this->warehouseIds[] = $id;
+        foreach ($shops as $shop) {
+            $this->must($db->insert('warehouse_shop', ['id_warehouse' => $id, 'id_shop' => $shop]));
+        }
+        return $id;
+    }
+
     public function writeFile(string $path, string $contents): void
     {
         $this->files[] = $path;
@@ -178,6 +193,10 @@ class AdminSecurityFixtures
     {
         try {
             if (!$databaseWasRolledBack) {
+                foreach ($this->warehouseIds as $warehouse) {
+                    \Db::getInstance()->delete('warehouse_shop', 'id_warehouse='.(int)$warehouse);
+                    \Db::getInstance()->delete('warehouse', 'id_warehouse='.(int)$warehouse);
+                }
                 // The original importer can clone a customer into another
                 // shop. Clean all rows owned by these exact fixture emails.
                 $customers = \Db::getInstance()->executeS(

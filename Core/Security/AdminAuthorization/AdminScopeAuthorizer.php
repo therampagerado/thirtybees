@@ -17,12 +17,15 @@ class AdminScopeAuthorizer
 {
     /** @var callable */
     private $resolver;
+    private $moduleResolvers;
 
     /**
      * @param callable|null $resolver function(AdminRequestContext, string): AdminScopeResolution
      */
-    public function __construct(?callable $resolver = null)
+    public function __construct(?callable $resolver = null, array $moduleResolvers = [])
     {
+        AdminScopeResolverRegistry::validateModuleResolvers($moduleResolvers);
+        $this->moduleResolvers = $moduleResolvers;
         $this->resolver = $resolver ?: static function (AdminRequestContext $context, string $scope) {
             return (new AdminScopeResolver())->resolve($context, $scope);
         };
@@ -35,7 +38,19 @@ class AdminScopeAuthorizer
     public function authorize(AdminRequestContext $context, string $scope, Employee $employee): AdminScopeAuthorization
     {
         try {
-            $resolution = call_user_func($this->resolver, $context, $scope);
+            if (isset($this->moduleResolvers[$scope])) {
+                $module = (string)$context->getModuleName();
+                if ($module === '' || strpos($scope, strtolower($module).'.') !== 0
+                    || $context->getControllerType() !== 'moduleadmin') {
+                    return new AdminScopeAuthorization(false, false, 'scope_module_mismatch');
+                }
+                $resolution = $this->moduleResolvers[$scope]->resolve($context);
+                if ($resolution->isResolved()) {
+                    $resolution = (new AdminScopeResolver())->restrictToContext($context, $resolution);
+                }
+            } else {
+                $resolution = call_user_func($this->resolver, $context, $scope);
+            }
             if (!$resolution instanceof AdminScopeResolution || !$resolution->isResolved()) {
                 $reason = $resolution instanceof AdminScopeResolution
                     ? $resolution->getReason()

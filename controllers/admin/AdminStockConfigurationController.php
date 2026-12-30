@@ -143,6 +143,18 @@ class AdminStockConfigurationControllerCore extends AdminController
             ],
         ];
 
+        // if we are managing the second list (i.e. supply order status)
+        if (Tools::isSubmit('submitAddsupply_order_state') ||
+            Tools::isSubmit('addsupply_order_state') ||
+            Tools::isSubmit('updatesupply_order_state') ||
+            Tools::isSubmit('deletesupply_order_state')
+        ) {
+            $this->table = 'supply_order_state';
+            $this->className = 'SupplyOrderState';
+            $this->identifier = 'id_supply_order_state';
+            $this->display = 'edit';
+        }
+
         parent::__construct();
     }
 
@@ -155,17 +167,6 @@ class AdminStockConfigurationControllerCore extends AdminController
      */
     public function init()
     {
-        // if we are managing the second list (i.e. supply order status)
-        if (Tools::isSubmit('submitAddsupply_order_state') ||
-            Tools::isSubmit('addsupply_order_state') ||
-            Tools::isSubmit('updatesupply_order_state') ||
-            Tools::isSubmit('deletesupply_order_state')
-        ) {
-            $this->table = 'supply_order_state';
-            $this->className = 'SupplyOrderState';
-            $this->identifier = 'id_supply_order_state';
-            $this->display = 'edit';
-        }
         parent::init();
     }
 

@@ -7,6 +7,8 @@ paths:
   support: ../Support
   envs: ../_envs
 actor_suffix: Tester
+params:
+  - env
 bootstrap: _bootstrap.php
 settings:
   colors: false
@@ -27,3 +29,12 @@ modules:
     WebDriver:
       url: 'https://127.0.0.1:8888'
       browser: chrome
+      host: 127.0.0.1
+      port: 4444
+      path: '/'
+      window_size: 1920x1080
+      capabilities:
+        acceptInsecureCerts: true
+        goog:chromeOptions:
+          binary: '%TB_AUTH_BROWSER_BINARY%'
+          args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage']

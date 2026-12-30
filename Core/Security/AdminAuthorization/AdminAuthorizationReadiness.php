@@ -41,7 +41,8 @@ class AdminAuthorizationReadiness
             + $summary['thirdPartyMethodMismatch']
             + $summary['thirdPartyUnresolvedScope']
             + ($summary['thirdPartyRunOverrides'] ?? $summary['runOverrides'] ?? 0);
-        $summary['coreInventoryReady'] = $summary['tableAvailable'] && $summary['coreIssueCount'] === 0;
+        $summary['coreInventoryReady'] = $summary['tableAvailable']
+            && !empty($summary['summaryAvailable']) && $summary['coreIssueCount'] === 0;
         $summary['fullInventoryReady'] = $summary['coreInventoryReady']
             && $summary['thirdPartyIssueCount'] === 0
             && !$summary['deferredDirectEndpoints'];

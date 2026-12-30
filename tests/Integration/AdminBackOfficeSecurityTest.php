@@ -3,11 +3,17 @@ namespace Tests\Integration;
 
 use Codeception\Test\Unit;
 use Tests\Support\Tools\AdminSecurityFixtures;
+use Tests\Support\Tools\CustomerModuleScopeResolver;
 use Tests\Support\UnitTester;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationMode;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicyRegistry;
 use Thirtybees\Core\Security\AdminAuthorization\AdminRequestContext;
 use Thirtybees\Core\Security\AdminAuthorization\AdminScopeAuthorizer;
+use Thirtybees\Core\Security\AdminAuthorization\AdminScopeResolver;
+use Thirtybees\Core\Security\AdminAuthorization\AdminScopeResolution;
+use Thirtybees\Core\Security\AdminAuthorization\AdminModuleScopeResolver;
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationEventRepository;
+use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationReadiness;
 
 class AdminBackOfficeSecurityTest extends Unit
 {
@@ -72,6 +78,65 @@ class AdminBackOfficeSecurityTest extends Unit
         $this->assertFalse($scope->isResolved());
         $this->assertFalse($scope->isAllowed());
         foreach ($carts as $cartId) { $this->assertTrue(\Validate::isLoadedObject(new \Cart($cartId))); }
+    }
+
+    public function testWarehouseScopeChecksEveryExistingAndProposedShop()
+    {
+        $own = $this->fixture->warehouse([$this->fixture->shopA]);
+        $foreign = $this->fixture->warehouse([$this->fixture->shopB]);
+        $shared = $this->fixture->warehouse([$this->fixture->shopA, $this->fixture->shopB]);
+        foreach ([['id_warehouse' => $foreign], ['id_warehouse' => $shared],
+            ['id_warehouse' => $own, 'checkBoxShopAsso_warehouse' => [$this->fixture->shopB => 1]],
+            ['id_warehouse' => $own, 'id_warehouse_to' => $foreign]] as $body) {
+            $context = $this->warehouseContext($body);
+            $this->assertFalse((new AdminScopeAuthorizer())->authorize($context, 'warehouse_shop', $this->fixture->employee)->isAllowed());
+        }
+        $this->assertTrue((new AdminScopeAuthorizer())->authorize($this->warehouseContext(['id_warehouse' => $own]),
+            'warehouse_shop', $this->fixture->employee)->isAllowed());
+        $this->assertTrue((new AdminScopeAuthorizer())->authorize($this->warehouseContext([
+            'submitAddwarehouse' => 1, 'id_warehouse' => 0, 'checkBoxShopAsso_warehouse' => [$this->fixture->shopA => 1]]),
+            'warehouse_shop', $this->fixture->employee)->isAllowed());
+        $this->assertFalse((new AdminScopeAuthorizer())->authorize($this->warehouseContext([], [$own, $foreign]),
+            'warehouse_shop', $this->fixture->employee)->isAllowed());
+        $this->assertFalse((new AdminScopeResolver())->resolve($this->warehouseContext(['id_warehouse' => 999999999]), 'warehouse_shop')->isResolved());
+        $this->assertFalse((new AdminScopeResolver())->resolve($this->warehouseContext(['id_warehouse' => 'invalid']), 'warehouse_shop')->isResolved());
+    }
+
+    public function testModuleResolverLoadsPersistedTargetsWithoutCoreRegistration()
+    {
+        $resolver = new CustomerModuleScopeResolver();
+        $authorizer = new AdminScopeAuthorizer(null, ['example.customer' => $resolver]);
+        foreach ([$this->fixture->customerA => true, $this->fixture->customerB => false, 999999999 => false] as $id => $allowed) {
+            $context = new AdminRequestContext('AdminExampleController', 'AdminExample', 'moduleadmin', 'example', 'third_party_module',
+                'POST', false, (int)$this->fixture->employee->id, (int)$this->fixture->profile->id, [], ['id_record' => $id],
+                ['contextType' => \Shop::CONTEXT_SHOP, 'contextShopId' => $this->fixture->shopA]);
+            $this->assertSame($allowed, $authorizer->authorize($context, 'example.customer', $this->fixture->employee)->isAllowed());
+        }
+    }
+
+    public function testPolicyRevisionsRetainFindingsUntilExplicitObservationReset()
+    {
+        $repository = new AdminAuthorizationEventRepository();
+        $this->assertTrue($repository->record(['event' => 'would_deny', 'reason' => 'deny_unknown_operation',
+            'controller' => $this->fixture->tag, 'operation' => 'request:unknown', 'origin' => 'third_party_module',
+            'module' => 'example', 'method' => 'POST', 'profile' => (int)$this->fixture->profile->id], (int)$this->fixture->employee->id));
+        \Db::getInstance()->update('admin_authorization_event', ['policy_fingerprint' => str_repeat('0', 64)],
+            'id_employee='.(int)$this->fixture->employee->id);
+        $events = $repository->getUnresolvedOperations();
+        $this->assertContains($this->fixture->tag, array_column($events, 'controller'));
+        $summary = (new AdminAuthorizationReadiness($repository))->getSummary();
+        $this->assertTrue($summary['summaryAvailable']);
+        $this->assertFalse($summary['fullEnforcementReady']);
+        $this->assertTrue($repository->clearCurrentFingerprint());
+        $this->assertSame([], $repository->getUnresolvedOperations());
+        $this->assertTrue((new AdminAuthorizationReadiness($repository))->getSummary()['fullEnforcementReady']);
+    }
+
+    private function warehouseContext(array $body, array $bulk = []): AdminRequestContext
+    {
+        return new AdminRequestContext('AdminWarehousesController', 'AdminWarehouses', 'admin', null, 'core', 'POST', false,
+            (int)$this->fixture->employee->id, (int)$this->fixture->profile->id, [], $body,
+            ['table' => 'warehouse', 'selectedObjectIds' => $bulk, 'contextType' => \Shop::CONTEXT_ALL]);
     }
 
     public function testObserveReceiptCannotSkipFullPreflightAfterProtectionIsEnabled()

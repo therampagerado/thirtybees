@@ -121,7 +121,11 @@ class AdminAuthorizationAudit
             'mode' => $decision->getMode(),
             'reason' => $decision->getReason(),
             'controller' => $this->sanitizeIdentifier($context->getControllerClass()),
-            'operation' => $this->sanitizeOperation($resolution->getOperationKey()),
+            // Unknown action values are request data, not reviewed operation
+            // names. A character allowlist cannot remove embedded secrets.
+            'operation' => $resolution->isKnown()
+                ? $this->sanitizeOperation($resolution->getOperationKey())
+                : $this->unknownOperation($context),
             'source' => $resolution->getSource(),
             'origin' => $context->getOrigin(),
             'module' => $this->sanitizeIdentifier((string)$context->getModuleName()),
@@ -233,5 +237,10 @@ class AdminAuthorizationAudit
     private function sanitizeOperation(string $value): string
     {
         return substr((string)preg_replace('/[^A-Za-z0-9_:.-]/', '', $value), 0, 160);
+    }
+
+    private function unknownOperation(AdminRequestContext $context): string
+    {
+        return ($context->isAjax() ? 'ajax' : 'request').':unknown';
     }
 }

@@ -138,6 +138,12 @@ class AdminSupplyOrdersControllerCore extends AdminController
         // gets the final list of warehouses
         array_unshift($this->warehouses, ['id_warehouse' => -1, 'name' => $this->l('All Warehouses')]);
 
+        // Request metadata must be settled before the common dispatch gate.
+        if (Tools::isSubmit('submitFilterorders')) {
+            $this->list_id = 'orders';
+        } elseif (Tools::isSubmit('submitFiltertemplates')) {
+            $this->list_id = 'templates';
+        }
         parent::__construct();
     }
 
@@ -149,12 +155,6 @@ class AdminSupplyOrdersControllerCore extends AdminController
      */
     public function init()
     {
-        if (Tools::isSubmit('submitFilterorders')) {
-            $this->list_id = 'orders';
-        } elseif (Tools::isSubmit('submitFiltertemplates')) {
-            $this->list_id = 'templates';
-        }
-
         parent::init();
 
         if (Tools::isSubmit('addsupply_order') ||

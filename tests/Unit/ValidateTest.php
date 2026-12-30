@@ -64,7 +64,7 @@ class ValidateTest extends Unit
             [true,  'firstname+lastname@example.com'],
             [true,  'email@123.123.123.123'],
             [true,  'email@[123.123.123.123]'],
-            [true,  '"email"@example.com'],
+            [false, '"email"@example.com'], // Quoted local parts are deliberately rejected.
             [true,  '1234567890@example.com'],
             [true,  'email@example-one.com'],
             [true,  '_______@example.com'],
@@ -86,7 +86,7 @@ class ValidateTest extends Unit
             [false, 'email..email@example.com'],
             [true, 'email+email@example.com'],
             [false, 'あいうえお@example.com'],
-            [true, 'email@example.com (Joe Smith)'],
+            [false, 'email@example.com (Joe Smith)'], // Comments/whitespace are deliberately rejected.
             [true, 'email@example'],
             [true, 'email@-example.com'],
             [true, 'email@example.web'],

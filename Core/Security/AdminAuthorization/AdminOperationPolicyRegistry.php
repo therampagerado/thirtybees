@@ -134,7 +134,7 @@ class AdminOperationPolicyRegistry
         'AdminCategoriesController' => [
             ['handler' => 'ajaxProcessStatusCategory', 'key' => 'ajax:statuscategory', 'permissions' => ['edit'], 'resource' => 'AdminCategoriesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:statuscategory']],
             ['handler' => 'ajaxProcessUpdatePositions', 'key' => 'ajax:updatepositions', 'permissions' => ['edit'], 'resource' => 'AdminCategoriesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:updatepositions']],
-            ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['view'], 'resource' => 'AdminCategoriesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['value:add', 'value:deleteMode', 'value:cancel']],
+            ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['view'], 'resource' => 'AdminCategoriesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess', 'permissions' => ['view'], 'resource' => 'AdminCategoriesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
             ['handler' => 'processAdd', 'key' => 'process:add', 'permissions' => ['add'], 'resource' => 'AdminCategoriesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:add']],
             ['handler' => 'processBulkDelete', 'key' => 'process:bulkdelete', 'permissions' => ['delete'], 'resource' => 'AdminCategoriesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:bulkdelete']],
@@ -205,14 +205,14 @@ class AdminOperationPolicyRegistry
         'AdminCustomersController' => [
             ['handler' => 'ajaxProcessSearchCustomers', 'key' => 'ajax:searchcustomers', 'permissions' => ['view'], 'resource' => 'AdminCustomersController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:searchcustomers']],
             ['handler' => 'ajaxProcessUpdateCustomerNote', 'key' => 'ajax:updatecustomernote', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:updatecustomernote']],
-            ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['view'], 'resource' => 'AdminCustomersController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitGuestToCustomer', 'value:changeNewsletterVal', 'value:changeOptinVal', 'value:deleteMode']],
+            ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['view'], 'resource' => 'AdminCustomersController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess', 'permissions' => ['view'], 'resource' => 'AdminCustomersController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
             ['handler' => 'processAdd', 'key' => 'process:add', 'permissions' => ['add'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:add']],
             ['handler' => 'processBulkDelete', 'key' => 'process:bulkdelete', 'permissions' => ['delete'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:bulkdelete']],
-            ['handler' => 'processChangeNewsletterVal', 'key' => 'process:changenewsletterval', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:changenewsletterval']],
-            ['handler' => 'processChangeOptinVal', 'key' => 'process:changeoptinval', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:changeoptinval']],
+            ['handler' => 'processChangeNewsletterVal', 'key' => 'process:changenewsletterval', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:changenewsletterval', 'submit:changeNewsletterVal']],
+            ['handler' => 'processChangeOptinVal', 'key' => 'process:changeoptinval', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:changeoptinval', 'submit:changeOptinVal']],
             ['handler' => 'processDelete', 'key' => 'process:delete', 'permissions' => ['delete'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:delete']],
-            ['handler' => 'processGuestToCustomer', 'key' => 'process:guesttocustomer', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:guesttocustomer']],
+            ['handler' => 'processGuestToCustomer', 'key' => 'process:guesttocustomer', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:guesttocustomer', 'submit:submitGuestToCustomer']],
             ['handler' => 'processSave', 'key' => 'process:save', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:save']],
             ['handler' => 'processUpdate', 'key' => 'process:update', 'permissions' => ['edit'], 'resource' => 'AdminCustomersController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:update']],
         ],
@@ -541,8 +541,10 @@ class AdminOperationPolicyRegistry
             ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['view'], 'resource' => 'AdminStockInstantStateController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
         ],
         'AdminStockManagementController' => [
+            ['handler' => 'postProcess', 'key' => 'handler:postprocess.remove', 'permissions' => ['delete'], 'resource' => 'AdminStockManagementController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'warehouse_shop', 'triggers' => ['submit:removeStock', 'submit:removestock']],
+            ['handler' => 'postProcess', 'key' => 'handler:postprocess.transfer', 'permissions' => ['edit'], 'resource' => 'AdminStockManagementController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'warehouse_shop', 'triggers' => ['submit:transferStock', 'submit:transferstock']],
             ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['view'], 'resource' => 'AdminStockManagementController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitReset']],
-            ['handler' => 'postProcess', 'key' => 'handler:postprocess.add', 'permissions' => ['add'], 'resource' => 'AdminStockManagementController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['value:addStock', 'value:addstock', 'value:addstockAndStay']],
+            ['handler' => 'postProcess', 'key' => 'handler:postprocess.add', 'permissions' => ['add'], 'resource' => 'AdminStockManagementController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'warehouse_shop', 'triggers' => ['submit:addStock', 'submit:addstock', 'submit:addstockAndStay']],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.edit', 'permissions' => ['edit'], 'resource' => 'AdminStockManagementController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitFilter']],
         ],
         'AdminStockMvtController' => [
@@ -577,10 +579,10 @@ class AdminOperationPolicyRegistry
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.add', 'permissions' => ['add'], 'resource' => 'AdminTagsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitAdd']],
         ],
         'AdminTaxRulesGroupController' => [
-            ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['view'], 'resource' => 'AdminTaxRulesGroupController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['value:deletetax_rule', 'submit:submitBulkdeletetax_rule', 'value:action']],
-            ['handler' => 'processBulkDeleteTaxRules', 'key' => 'process:bulkdeletetaxrules', 'permissions' => ['delete'], 'resource' => 'AdminTaxRulesGroupController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:bulkdeletetaxrules']],
+            ['handler' => 'initProcess', 'key' => 'handler:initprocess', 'permissions' => ['view'], 'resource' => 'AdminTaxRulesGroupController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+            ['handler' => 'processBulkDeleteTaxRules', 'key' => 'process:bulkdeletetaxrules', 'permissions' => ['delete'], 'resource' => 'AdminTaxRulesGroupController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:bulkdeletetaxrules', 'submit:submitBulkdeletetax_rule']],
             ['handler' => 'processCreateRule', 'key' => 'process:createrule', 'permissions' => ['add'], 'resource' => 'AdminTaxRulesGroupController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:createrule']],
-            ['handler' => 'processDeleteTaxRule', 'key' => 'process:deletetaxrule', 'permissions' => ['delete'], 'resource' => 'AdminTaxRulesGroupController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:deletetaxrule']],
+            ['handler' => 'processDeleteTaxRule', 'key' => 'process:deletetaxrule', 'permissions' => ['delete'], 'resource' => 'AdminTaxRulesGroupController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:deletetaxrule', 'submit:deletetax_rule']],
         ],
         'AdminTaxesController' => [
             ['handler' => 'postProcess', 'key' => 'handler:postprocess', 'permissions' => ['edit'], 'resource' => 'AdminTaxesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
@@ -721,6 +723,7 @@ class AdminOperationPolicyRegistry
         'AdminThemesController' => 'current_shop',
         'AdminAttachmentsController' => 'attachment_shop',
         'AdminCartsController' => 'cart_shop',
+        'AdminWarehousesController' => 'warehouse_shop',
         'AdminEmployeesController' => 'current_shop',
         'AdminOrdersController' => 'order_shop',
         'AdminPdfController' => 'related_document_shop',
@@ -881,4 +884,3 @@ class AdminOperationPolicyRegistry
         return preg_replace('/Core$/', '', $controllerClass);
     }
 }
-

@@ -25,6 +25,7 @@ use Shop;
 use ShopGroup;
 use ShopUrl;
 use SupplyOrder;
+use Stock;
 use Validate;
 use Warehouse;
 
@@ -37,9 +38,43 @@ use Warehouse;
  */
 class AdminScopeResolver
 {
+    /** Apply the same active multistore boundary to module-provided scopes. */
+    public function restrictToContext(AdminRequestContext $context, AdminScopeResolution $scope): AdminScopeResolution
+    {
+        if ($scope->getShopIds()) {
+            $shops = $this->narrowShopsToContext($context, $scope->getShopIds());
+            if (!$shops->isResolved()) { return $shops; }
+        }
+        if ($scope->getShopGroupIds()) {
+            $groups = $this->narrowGroupsToContext($context, $scope->getShopGroupIds());
+            if (!$groups->isResolved()) { return $groups; }
+        }
+        return $scope;
+    }
+
     public function resolve(AdminRequestContext $context, string $resolver): AdminScopeResolution
     {
         $definition = AdminScopeResolverRegistry::getDefinition($resolver);
+        foreach ($definition['parameters'] as $parameter) {
+            $value = $context->getRequestValue($parameter, null);
+            if ($value !== null && !is_scalar($value)) {
+                // Legacy singular handlers cast arrays to 1. Treating the
+                // array's members as targets would authorize another object.
+                return AdminScopeResolution::unresolved('invalid_identifier_shape');
+            }
+        }
+        foreach (array_unique([(string)$context->getControllerMetadata('table', '').'Box',
+            (string)$context->getControllerMetadata('listId', '').'Box']) as $selection) {
+            if ($selection === 'Box') { continue; }
+            $values = $context->getRequestValue($selection, null);
+            if ($values === null) { continue; }
+            if (!is_array($values)) { return AdminScopeResolution::unresolved('invalid_bulk_selection'); }
+            foreach ($values as $value) {
+                if (!is_scalar($value) || !ctype_digit((string)$value) || (int)$value <= 0) {
+                    return AdminScopeResolution::unresolved('invalid_bulk_identifier');
+                }
+            }
+        }
         switch ($definition['strategy']) {
             case 'context_shop':
                 return $this->resolveContext($context);
@@ -65,6 +100,8 @@ class AdminScopeResolver
                 return $this->resolveRelatedDocuments($context);
             case 'supply_order_warehouse':
                 return $this->resolveSupplyOrders($context);
+            case 'warehouse':
+                return $this->resolveWarehouses($context);
         }
         return AdminScopeResolution::unresolved('unsupported_scope_strategy');
     }
@@ -402,6 +439,61 @@ class AdminScopeResolver
             $this->uniqueIds($supplyOrderIds),
             $this->requestIds($context, 'id_warehouse')
         );
+    }
+
+    private function resolveWarehouses(AdminRequestContext $context): AdminScopeResolution
+    {
+        $newWarehouse = $this->isTable($context, ['warehouse'])
+            && ($context->isSubmitted('submitAddwarehouse') || $context->isSubmitted('submitAddwarehouseAndStay')
+                || in_array($context->getRequestValue('action'), ['save', 'add'], true))
+            && !(int)$context->getControllerMetadata('objectId', 0);
+        foreach (['id_warehouse', 'id_stock', 'id_warehouse_to'] as $identifier) {
+            $value = $context->getRequestValue($identifier, null);
+            if (is_scalar($value) && (string)$value === '0'
+                && ($identifier === 'id_stock' || ($identifier === 'id_warehouse' && $newWarehouse))) {
+                continue;
+            }
+            if ($context->getRequestValue($identifier, null) !== null
+                && (!is_scalar($context->getRequestValue($identifier))
+                    || !preg_match('/^[1-9][0-9]*$/D', (string)$context->getRequestValue($identifier)))) {
+                return AdminScopeResolution::unresolved('invalid_warehouse_identifier');
+            }
+        }
+        $warehouseIds = $this->requestIds($context, 'id_warehouse');
+        if ($this->isTable($context, ['warehouse'])) {
+            $warehouseIds = array_merge($warehouseIds, $this->selectedObjectIds($context));
+        }
+        foreach ($this->requestIds($context, 'id_stock') as $stockId) {
+            $stock = new Stock($stockId);
+            if (!$this->validObject($stock)
+                || ($warehouseIds && !in_array((int)$stock->id_warehouse, $warehouseIds, true))
+                || ($this->requestIds($context, 'id_product')
+                    && $this->requestIds($context, 'id_product') !== [(int)$stock->id_product])
+                || ($context->getRequestValue('id_product_attribute', null) !== null
+                    && (int)$context->getRequestValue('id_product_attribute') !== (int)$stock->id_product_attribute)
+            ) {
+                return AdminScopeResolution::unresolved('inconsistent_stock_identifiers');
+            }
+            $warehouseIds[] = (int)$stock->id_warehouse;
+        }
+        $warehouseIds = array_merge($warehouseIds, $this->requestIds($context, 'id_warehouse_to'));
+        $scope = $warehouseIds ? $this->resolveSupplyOrderIds($context, [], $warehouseIds) : null;
+        if ($scope && !$scope->isResolved()) { return $scope; }
+        if ($context->hasBodyValue('checkBoxShopAsso_warehouse')) {
+            $associations = $context->getRequestValue('checkBoxShopAsso_warehouse');
+            if (!is_array($associations)) {
+                return AdminScopeResolution::unresolved('invalid_warehouse_associations');
+            }
+            $shopIds = $scope ? $scope->getShopIds() : [];
+            foreach (array_keys($associations) as $shopId) {
+                if (!ctype_digit((string)$shopId) || !$this->validObject(new Shop((int)$shopId))) {
+                    return AdminScopeResolution::unresolved('invalid_warehouse_shop');
+                }
+                $shopIds[] = (int)$shopId;
+            }
+            return $this->narrowShopsToContext($context, $shopIds);
+        }
+        return $scope ?: $this->resolveContext($context);
     }
 
     /** @return int[]|false */

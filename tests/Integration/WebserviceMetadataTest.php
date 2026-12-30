@@ -55,6 +55,7 @@ class WebserviceMetadataTest extends Unit
     protected UnitTester $tester;
 
     const NOT_EXPOSED = [
+        \AdminAuthorizationEvent::class, // superadmin-only internal diagnostics
         AddressFormat::class,
         Alias::class,
         Attachment::class,

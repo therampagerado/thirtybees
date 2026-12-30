@@ -254,6 +254,7 @@ class AdminAuthorizationRegressionTest extends TestCase
                 'coreMethodMismatch', 'thirdPartyMethodMismatch', 'coreUnresolvedScope', 'thirdPartyUnresolvedScope',
                 'legacyEndpointRows', 'coreRunOverrides', 'thirdPartyRunOverrides'], 0);
             $summary['runOverrides'] = 1;
+            $summary['summaryAvailable'] = true;
             $summary[$origin.'RunOverrides'] = 1;
             $repository = $this->createMock(AdminAuthorizationEventRepository::class);
             $repository->method('isAvailable')->willReturn(true);

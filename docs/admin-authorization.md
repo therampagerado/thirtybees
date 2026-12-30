@@ -27,12 +27,12 @@ form helpers. It shows:
 
 - the requested and effective protection modes;
 - whether a configuration-file override locks the control;
-- core, bundled, and third-party compatibility findings for the current policy
-  fingerprint;
+- core, bundled, and third-party compatibility findings for the observation
+  period, including findings from earlier policy revisions;
 - the capabilities delivered by the installed core;
 - historical direct-endpoint callers, including their first/last use and hit
   count; and
-- a superadmin-only action that clears the current fingerprint's observations
+- a superadmin-only action that clears the observation period's findings
   and starts a fresh observation period.
 
 The page itself does not use `tabAccess` as an authorization fallback. Its GET
@@ -43,6 +43,12 @@ Events are deduplicated in `admin_authorization_event`. They contain controller,
 canonical operation, module, method, profile, reason, first/last seen, and hit
 count. They never contain tokens, request bodies, passwords, uploaded filenames,
 or customer data.
+Unknown request actions are recorded as `request:unknown` or `ajax:unknown`,
+never as raw request values. Policy fingerprint changes suspend database-selected
+protection but do not hide earlier findings. Findings remain visible and count
+against readiness until the superadmin explicitly resets the observation period.
+A failed observation-summary query makes readiness unavailable and prevents
+promotion; the dashboard reports the database-read failure.
 
 ## Modes and precedence
 
@@ -73,10 +79,13 @@ not auto-suspend.
 
 ## Enforcement order
 
-`AdminController::init()` invokes the staged gate after employee-session setup
-but before `ajaxPreProcess()` and `initProcess()`; `checkAccess()` reuses that
-same decision before `postProcess()`. This closes the legacy interval in which
-request preparation or processing could perform work before authorization.
+`Dispatcher` invokes the final `authorizeAdminDispatch()` boundary after shared
+employee-session setup and before dispatcher hooks or controller `init()`.
+The base `Controller::run()` invokes the same cached boundary for direct callers.
+Neither an `init()` override nor a legacy `checkAccess()` override can make a
+central denial reach an action handler. Mutable message-cache consumption is
+deferred until after authorization. `checkAccess()` retains its additive legacy
+checks for allowed requests.
 `AdminLogin` and `AdminNotFound` are the only framework exemptions because they
 must be reachable without a pre-existing employee authorization decision.
 
@@ -114,6 +123,10 @@ Scope resolvers never trust an object ID merely because it was submitted. They
 load objects and map them to shops for products and images, orders and related
 documents, carts, attachments, downloads, supply orders and warehouses,
 requested shops, shop groups, and the active multistore context.
+Warehouse writes check all persisted warehouse/shop associations, every bulk
+target, stock-record relationships, transfer destinations, and proposed shop
+associations. A global warehouse cannot be changed through one permitted shop
+while it also affects a shop outside the employee's authority.
 
 Related identifiers must agree. For example, an order-detail ID and order ID
 must resolve to the same order, and a product-image ID must resolve to the same
@@ -152,7 +165,37 @@ Canonical keys use a channel and normalized action, such as
 `ajax:updateproductimage`, `process:save`, or `bulk:delete`. A mutating policy
 must require a token and must not use view-only permission. Use one of the scope
 names in `AdminScopeResolverRegistry`; add new object mapping in that central
-registry/resolver rather than duplicating shop checks inside controllers.
+registry/resolver for core objects. Modules can declare their own mapping without
+editing core:
+
+```php
+protected function getAdminRequestAuthorizationScopeResolvers(): array
+{
+    return ['example.record' => new ExampleRecordScopeResolver()];
+}
+```
+
+`ExampleRecordScopeResolver` implements
+`Thirtybees\Core\Security\AdminAuthorization\AdminModuleScopeResolver`:
+
+```php
+public function resolve(AdminRequestContext $context): AdminScopeResolution
+{
+    $record = new ExampleRecord((int)$context->getRequestValue('id_record'));
+    if (!Validate::isLoadedObject($record)) {
+        return AdminScopeResolution::unresolved('missing_record');
+    }
+    return AdminScopeResolution::shops($record->getAssociatedShopIds());
+}
+```
+
+Set the operation policy's scope to `example.record`. The prefix must match the
+controller's actual module name. Resolve every persisted direct/bulk target and
+validate related identifiers in the module resolver; never return a submitted
+shop ID as proof of ownership. Core then checks the active multistore context and
+every employee shop/group permission. Resolver exceptions, missing targets,
+unknown names, and mismatched module prefixes deny the operation. Registrations
+belong to that controller request and cannot replace core scope definitions.
 
 ## Historical direct endpoints
 
@@ -219,7 +262,8 @@ state all of the following:
 
 Prefer an existing resolver in `AdminScopeResolverRegistry`. If a new object
 type is necessary, add and test one resolver there so every controller uses the
-same ownership rules. Related submitted IDs must resolve to one consistent
+same ownership rules, or use the controller-local module scope API above.
+Related submitted IDs must resolve to one consistent
 object graph, and bulk operations must authorize every target. Unknown or
 contradictory input must remain a denial, not a view-only fallback.
 

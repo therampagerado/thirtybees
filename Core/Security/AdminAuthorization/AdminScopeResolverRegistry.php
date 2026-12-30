@@ -64,6 +64,10 @@ class AdminScopeResolverRegistry
             'strategy' => 'supply_order_warehouse',
             'parameters' => ['id_supply_order', 'id_warehouse'],
         ],
+        'warehouse_shop' => [
+            'strategy' => 'warehouse',
+            'parameters' => ['id_warehouse', 'id_stock', 'id_warehouse_to', 'id_product', 'id_product_attribute'],
+        ],
     ];
 
     /**
@@ -93,6 +97,17 @@ class AdminScopeResolverRegistry
     public static function getDefinitions(): array
     {
         return static::DEFINITIONS;
+    }
+
+    /** Controller-local extensions cannot replace framework scope definitions. */
+    public static function validateModuleResolvers(array $resolvers): void
+    {
+        foreach ($resolvers as $name => $resolver) {
+            if (!is_string($name) || !preg_match('/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*$/D', $name)
+                || static::supports($name) || !$resolver instanceof AdminModuleScopeResolver) {
+                throw new \InvalidArgumentException('Module scopes require a module-prefixed name and an AdminModuleScopeResolver');
+            }
+        }
     }
 
     /**
