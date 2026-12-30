@@ -117,6 +117,8 @@ class AdminAuthorizationEventRepository
             'legacyEndpointRows' => 0,
             'legacyEndpointHits' => 0,
             'runOverrides' => 0,
+            'coreRunOverrides' => 0,
+            'thirdPartyRunOverrides' => 0,
         ];
         if (!$this->isAvailable()) {
             return $empty;
@@ -138,7 +140,9 @@ class AdminAuthorizationEventRepository
                 ."COALESCE(SUM(`reason` = 'deny_scope_unresolved' AND $isThirdParty), 0) AS `thirdPartyUnresolvedScope`, "
                 ."COALESCE(SUM(`reason` = 'legacy_direct_endpoint'), 0) AS `legacyEndpointRows`, "
                 ."COALESCE(SUM(IF(`reason` = 'legacy_direct_endpoint', `hit_count`, 0)), 0) AS `legacyEndpointHits`, "
-                ."COALESCE(SUM(`event` = 'controller_run_override'), 0) AS `runOverrides` "
+                ."COALESCE(SUM(`event` = 'controller_run_override'), 0) AS `runOverrides`, "
+                ."COALESCE(SUM(`event` = 'controller_run_override' AND $isCore), 0) AS `coreRunOverrides`, "
+                ."COALESCE(SUM(`event` = 'controller_run_override' AND $isThirdParty), 0) AS `thirdPartyRunOverrides` "
                 .'FROM `'._DB_PREFIX_.'admin_authorization_event` '
                 ."WHERE `policy_fingerprint` = '".pSQL($fingerprint)."'"
             );
@@ -169,7 +173,7 @@ class AdminAuthorizationEventRepository
                 .'`first_seen` AS `firstSeen`, `last_seen` AS `lastSeen` '
                 .'FROM `'._DB_PREFIX_.'admin_authorization_event` '
                 ."WHERE `policy_fingerprint` = '".pSQL(AdminOperationPolicyRegistry::getFingerprint())."' "
-                ."AND (`reason` IN ('deny_unknown_operation', 'deny_method', 'deny_scope_unresolved', 'deny_ambiguous_request', 'legacy_direct_endpoint') OR `ambiguous` = 1) "
+                ."AND (`reason` IN ('deny_unknown_operation', 'deny_method', 'deny_scope_unresolved', 'deny_ambiguous_request', 'legacy_direct_endpoint') OR `ambiguous` = 1 OR `event` = 'controller_run_override') "
                 .'ORDER BY `last_seen` DESC LIMIT '.$limit
             );
         } catch (Throwable $e) {

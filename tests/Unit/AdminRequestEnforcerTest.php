@@ -7,7 +7,7 @@
 
 namespace Tests\Unit;
 
-use Codeception\Test\Unit;
+use PHPUnit\Framework\TestCase as Unit;
 use Employee;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationDecision;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicy;
@@ -223,7 +223,7 @@ class AdminRequestEnforcerTest extends Unit
         return new AdminOperationPolicy(
             $tokenRequired ? 'handler:mode' : 'view:list',
             $permissions,
-            'AdminAuthorizationController',
+            'AdminProductsController',
             $tokenRequired,
             [$tokenRequired ? 'POST' : 'GET'],
             $tokenRequired

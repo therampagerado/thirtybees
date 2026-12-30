@@ -36,6 +36,68 @@ class AdminSecurityRegressionCest
         }
     }
 
+    public function testNativeOrderNoteFormStillWorks(FunctionalTester $I)
+    {
+        $this->fixture->permissions('AdminOrders', ['view' => 1, 'edit' => 1]);
+        $orderId = (int)\Db::getInstance()->getValue('SELECT id_order FROM `'._DB_PREFIX_.'orders` WHERE id_shop='.(int)$this->fixture->shopA.' ORDER BY id_order');
+        $I->assertGreaterThan(0, $orderId, 'The fixture installation must contain an order');
+        $invoice = new \OrderInvoice();
+        $invoice->id_order = $orderId;
+        $invoice->number = 999999;
+        $invoice->delivery_number = 0;
+        $invoice->shipping_tax_computation_method = 0;
+        $invoice->note = '';
+        $I->amLoggedInToBackOfficeAs($this->fixture->employee->email, $this->fixture->password);
+        $token = $I->getAdminTokenForEmployee('AdminOrders', $this->fixture->employee->id);
+        try {
+            $I->assertTrue($invoice->add());
+            foreach (['core_strict', 'strict'] as $mode) {
+                $this->setMode($mode);
+                $note = $this->fixture->tag.'-'.$mode;
+                $I->sendAjaxPostRequest('/admin-dev/index.php?controller=AdminOrders&vieworder&id_order='.$orderId.'&token='.$token,
+                    ['submitEditNote' => 1, 'note' => $note, 'id_order_invoice' => $invoice->id]);
+                $I->seeResponseCodeIs(200);
+                $I->assertSame($note, \Db::getInstance()->getValue('SELECT note FROM `'._DB_PREFIX_.'order_invoice` WHERE id_order_invoice='.(int)$invoice->id, false));
+            }
+        } finally {
+            if ($invoice->id) { $invoice->delete(); }
+        }
+    }
+
+    public function testDisplayMutationCannotRunWithViewPermission(FunctionalTester $I)
+    {
+        $this->fixture->permissions('AdminPerformance', ['view' => 1]);
+        $I->amLoggedInToBackOfficeAs($this->fixture->employee->email, $this->fixture->password);
+        $token = $I->getAdminTokenForEmployee('AdminPerformance', $this->fixture->employee->id);
+        $query = 'SELECT id_configuration, value FROM `'._DB_PREFIX_."configuration` WHERE name='TB_PAGE_CACHE_HOOKS' ORDER BY id_configuration";
+        $before = \Db::getInstance()->executeS($query, true, false);
+        foreach (['core_strict', 'strict'] as $mode) {
+            $this->setMode($mode);
+            $I->sendAjaxPostRequest('/admin-dev/index.php?controller=AdminPerformance&token='.$token, [
+                'ajax' => 1, 'action' => 'UpdateDynamicHooks', 'idModule' => 1,
+                'hookName' => 'displayHeader', 'status' => 'true',
+            ]);
+            $I->seeResponseCodeIs(403);
+            $I->seeInSource('deny_permission');
+            $I->assertSame($before, \Db::getInstance()->executeS($query, true, false));
+        }
+    }
+
+    public function testEmployeePreferencesWorkWithoutEmployeeAdministration(FunctionalTester $I)
+    {
+        $this->fixture->permissions('AdminEmployees', []);
+        $I->amLoggedInToBackOfficeAs($this->fixture->employee->email, $this->fixture->password);
+        $token = $I->getAdminTokenForEmployee('AdminEmployees', $this->fixture->employee->id);
+        foreach (['core_strict', 'strict'] as $mode) {
+            $this->setMode($mode);
+            $I->sendAjaxPostRequest('/admin-dev/index.php?controller=AdminEmployees&token='.$token, [
+                'ajax' => 1, 'action' => 'FormLanguage', 'form_language_id' => \Context::getContext()->language->id,
+            ]);
+            $I->seeResponseCodeIs(200);
+            $I->seeInSource('Form language updated.');
+        }
+    }
+
     public function testImportPermissionChecksObserveAndProtectModes(FunctionalTester $I)
     {
         $this->fixture->permissions('AdminImport', ['view' => 1]);

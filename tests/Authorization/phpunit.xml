@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="bootstrap.php" colors="true" cacheDirectory="../_output/authorization-cache" failOnWarning="true" failOnRisky="true">
+  <testsuites>
+    <testsuite name="Back Office authorization">
+      <file>../Unit/AdminOperationResolverTest.php</file>
+      <file>../Unit/AdminAuthorizationPolicyCoverageTest.php</file>
+      <file>../Unit/AdminAuthorizationFindingPolicyTest.php</file>
+      <file>../Unit/AdminAuthorizationModeTest.php</file>
+      <file>../Unit/AdminRequestAuthorizerTest.php</file>
+      <file>../Unit/AdminRequestEnforcerTest.php</file>
+      <file>../Unit/AdminImportFileDownloaderTest.php</file>
+      <directory suffix="Test.php">.</directory>
+    </testsuite>
+  </testsuites>
+</phpunit>

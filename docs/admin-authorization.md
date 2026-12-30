@@ -7,11 +7,14 @@ updated shop starts in Observe, a superadmin reviews the report, and protection
 is increased only after the installed modules are ready.
 
 The policy registry covers every public or protected `process*`,
-`ajaxProcess*`, `ajaxPreProcess()`, `initProcess()`, and `postProcess()` handler
+`ajaxProcess*`, `displayAjax*`, `ajaxPreProcess()`, `initProcess()`, and `postProcess()` handler
 declared by core controllers and registered bundled modules. CI regenerates the
 source inventory and fails if a handler is added or removed without updating
-its policy. Standard CRUD operations use framework defaults; custom handlers
-must have explicit policies.
+its policy. CI checks the pinned bundled-module sources as well as core and
+rejects stale declarations for installed controllers. Only exact framework
+CRUD operations receive defaults; custom names starting with `update`, `delete`
+or another CRUD prefix still require a declaration. Default object scopes are
+explicit controller contracts and do not change when a custom policy is added.
 
 Bundled modules are matched by stable module name. Installed third-party
 modules are never silently treated as core.
@@ -91,6 +94,19 @@ Any missing or contradictory evidence fails closed. During migration this gate
 is additive for existing controllers: their legacy checks still run, but cannot
 override a central denial. The rollout page opts into the central gate directly
 and deliberately does not call the legacy access methods.
+
+`Dispatcher` also detects complete `run()` overrides before entering them.
+Observe records their use; applicable protection modes stop them before their
+code runs. Core/bundled overrides prevent promotion to Protect core, and
+third-party overrides prevent promotion to Protect everything. Migrate such
+controllers to the normal lifecycle. Login and not-found routing remain exempt.
+
+AJAX processing and display handlers are inventoried separately. If a request
+can execute both, both policies must be known and their requirements must be
+compatible. Legacy module-forwarded AJAX is identified as `moduleajax:<action>`;
+unknown forwarded actions are observed in compatibility mode and blocked under
+applicable protection. Moving them to a dedicated module admin controller gives
+module authors the controller-local policy API.
 
 ## Object and shop scope
 
@@ -251,7 +267,15 @@ mode resolver as the common dispatch gate.
 In protection modes, CSV execution requires Import add permission plus
 add/edit permission for the selected entity. Truncation requires a superadmin.
 Customer/product imports preflight the entire file, including existing owners
-and requested shops, before processing a row. Imports with global effects
+and requested shops, before processing a row. A successful preflight issues an
+opaque, signed receipt bound to the file content digest, mapping/options,
+employee/profile, selected shops, effective mode and policy generation. Resumed batches verify
+the receipt and recheck entity permission and every current batch target.
+Missing, expired, changed or invalid receipts require a new full preflight.
+File bytes are hashed again to detect changes; object loading, source decoding
+and URL validation no longer scan the entire file for every batch. Receipts
+expire after one hour and are never authority to skip live permission checks.
+Imports with global effects
 require authority/context covering all shops; custom entity imports require a
 superadmin. In Observe these additional policy denials are logged without
 blocking. Source and data safety validation still runs after an observed
@@ -281,7 +305,19 @@ php vendor/bin/codecept run Integration AdminBackOfficeSecurityTest.php -c codec
 php vendor/bin/codecept run Functional Back/AdminSecurityRegressionCest.php -c codeception.local.yml --no-colors
 ```
 
-These tests use Codeception, the configured MySQL database and actual shop
-models. HTTP transport unit tests use Guzzle's mock handler. Integration
-fixtures roll back; HTTP fixtures are removed after each test. No SQLite
-extension, database or standalone bootstrap is required.
+The contract and inventory tests also run without an installed shop:
+
+```console
+php vendor/bin/phpunit -c tests/Authorization/phpunit.xml
+```
+
+The `Back Office authorization` GitHub Actions workflow runs that suite on PHP
+8.3 and 8.4 with pinned bundled modules. A separate job creates a fresh MySQL
+installation and runs installation, database and HTTP regression tests.
+HTTP tests use a disposable Nginx/FastCGI TLS server and explicitly trust its
+test certificate; the Back Office HTTPS requirement stays enabled.
+
+Integration/HTTP tests use Codeception, a disposable MySQL database and actual
+shop models. HTTP transport unit tests use Guzzle's mock handler. Integration
+fixtures roll back; HTTP fixtures are removed after each test. Never point the
+CI configuration or fixture suites at a production shop.

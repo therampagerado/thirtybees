@@ -147,6 +147,7 @@ $(document).ready(function() {
 			$.ajax({
 				url: "index.php",
 				cache: false,
+				type: 'POST',
 				data: "token="+employee_token+'&ajax=1&action=toggleMenu&tab=AdminEmployees&collapse='+Number($('body').hasClass('page-sidebar-closed'))
 			});
 		});

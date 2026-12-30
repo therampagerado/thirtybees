@@ -7,7 +7,7 @@
 
 namespace Tests\Unit;
 
-use Codeception\Test\Unit;
+use PHPUnit\Framework\TestCase as Unit;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicy;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicyRegistry;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationResolver;
@@ -19,10 +19,10 @@ use Thirtybees\Core\Security\AdminAuthorization\AdminRequestAuthorizer;
 class AdminAuthorizationFindingPolicyTest extends Unit
 {
     /** @return void */
-    public function testProfilePermissionRewriteRequiresEdit()
+    public function testProfilePermissionRewriteRequiresSuperadmin()
     {
         $policy = $this->findPolicy('AdminAccessController', 'handler:postprocess.edit');
-        $this->assertSame([AdminOperationPolicy::PERMISSION_EDIT], $policy['permissions']);
+        $this->assertSame([AdminOperationPolicy::PERMISSION_SUPER_ADMIN], $policy['permissions']);
         $this->assertContains('submit:submitSaveController', $policy['triggers']);
     }
 
@@ -292,7 +292,7 @@ class AdminAuthorizationFindingPolicyTest extends Unit
         );
 
         $this->assertSame('handler:postprocess.edit', $resolution->getOperationKey());
-        $this->assertSame([AdminOperationPolicy::PERMISSION_EDIT], $resolution->getPolicy()->getPermissions());
+        $this->assertSame([AdminOperationPolicy::PERMISSION_SUPER_ADMIN], $resolution->getPolicy()->getPermissions());
     }
 
     public function testImportSubmitPresenceAlwaysRequiresAddPermission()

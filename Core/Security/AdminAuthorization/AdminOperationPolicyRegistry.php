@@ -8,18 +8,15 @@
 namespace Thirtybees\Core\Security\AdminAuthorization;
 
 /**
- * Reviewed package-2 inventory of core and bundled-module admin lifecycle handlers.
- *
- * Definitions are intentionally data-only. The controller lifecycle remains audit-only
- * until the pre-dispatch gate is enabled in package 3.
+ * Reviewed, data-only inventory of core and pinned bundled admin handlers.
  */
 class AdminOperationPolicyRegistry
 {
     const DEFINITIONS = [
         'AdminAccessController' => [
-            ['handler' => 'ajaxProcessUpdateAccess', 'key' => 'ajax:updateaccess', 'permissions' => ['edit'], 'resource' => 'AdminAccessController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:updateaccess']],
-            ['handler' => 'ajaxProcessUpdateModuleAccess', 'key' => 'ajax:updatemoduleaccess', 'permissions' => ['edit'], 'resource' => 'AdminAccessController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:updatemoduleaccess']],
-            ['handler' => 'postProcess', 'key' => 'handler:postprocess.edit', 'permissions' => ['edit'], 'resource' => 'AdminAccessController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitSaveController']],
+            ['handler' => 'ajaxProcessUpdateAccess', 'key' => 'ajax:updateaccess', 'permissions' => ['super_admin'], 'resource' => 'AdminAccessController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:updateaccess']],
+            ['handler' => 'ajaxProcessUpdateModuleAccess', 'key' => 'ajax:updatemoduleaccess', 'permissions' => ['super_admin'], 'resource' => 'AdminAccessController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:updatemoduleaccess']],
+            ['handler' => 'postProcess', 'key' => 'handler:postprocess.edit', 'permissions' => ['super_admin'], 'resource' => 'AdminAccessController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitSaveController']],
         ],
         'AdminAddonsCatalogController' => [
             ['handler' => 'processModule', 'key' => 'process:module', 'permissions' => ['view'], 'resource' => 'AdminAddonsCatalogController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:module']],
@@ -69,26 +66,18 @@ class AdminOperationPolicyRegistry
         'AdminBeesBlogCategoryController' => [
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.delete', 'permissions' => ['delete'], 'resource' => 'AdminBeesBlogCategoryController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['value:deleteImage']],
             ['handler' => 'processAdd', 'key' => 'process:add', 'permissions' => ['add'], 'resource' => 'AdminBeesBlogCategoryController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:add']],
-            ['handler' => 'processBulkDelete', 'key' => 'process:bulkdelete', 'permissions' => ['delete'], 'resource' => 'AdminBeesBlogCategoryController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:bulkdelete']],
-            ['handler' => 'processBulkStatusSelection', 'key' => 'process:bulkstatusselection', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogCategoryController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:bulkstatusselection']],
             ['handler' => 'processDelete', 'key' => 'process:delete', 'permissions' => ['delete'], 'resource' => 'AdminBeesBlogCategoryController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:delete']],
             ['handler' => 'processForceDeleteImage', 'key' => 'process:forcedeleteimage', 'permissions' => ['delete'], 'resource' => 'AdminBeesBlogCategoryController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:forcedeleteimage']],
             ['handler' => 'processImage', 'key' => 'process:image', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogCategoryController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:image']],
             ['handler' => 'processUpdate', 'key' => 'process:update', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogCategoryController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:update']],
         ],
         'AdminBeesBlogImagesController' => [
-            ['handler' => 'ajaxProcessGenerateResponsiveImage', 'key' => 'ajax:generateresponsiveimage', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogImagesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:generateresponsiveimage']],
-            ['handler' => 'ajaxProcessPrepareResponsiveImages', 'key' => 'ajax:prepareresponsiveimages', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogImagesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:prepareresponsiveimages']],
-            ['handler' => 'ajaxProcessResetResponsiveImageStatus', 'key' => 'ajax:resetresponsiveimagestatus', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogImagesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:resetresponsiveimagestatus']],
-            ['handler' => 'ajaxProcessResponsiveImageStatus', 'key' => 'ajax:responsiveimagestatus', 'permissions' => ['view'], 'resource' => 'AdminBeesBlogImagesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:responsiveimagestatus']],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.edit', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogImagesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitRegenerate']],
         ],
         'AdminBeesBlogPostController' => [
             ['handler' => 'ajaxProcessSearchProducts', 'key' => 'ajax:searchproducts', 'permissions' => ['view'], 'resource' => 'AdminBeesBlogPostController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['ajax:searchproducts']],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.delete', 'permissions' => ['delete'], 'resource' => 'AdminBeesBlogPostController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['value:deleteImage']],
             ['handler' => 'processAdd', 'key' => 'process:add', 'permissions' => ['add'], 'resource' => 'AdminBeesBlogPostController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:add']],
-            ['handler' => 'processBulkDelete', 'key' => 'process:bulkdelete', 'permissions' => ['delete'], 'resource' => 'AdminBeesBlogPostController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:bulkdelete']],
-            ['handler' => 'processBulkStatusSelection', 'key' => 'process:bulkstatusselection', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogPostController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:bulkstatusselection']],
             ['handler' => 'processDelete', 'key' => 'process:delete', 'permissions' => ['delete'], 'resource' => 'AdminBeesBlogPostController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:delete']],
             ['handler' => 'processForceDeleteImage', 'key' => 'process:forcedeleteimage', 'permissions' => ['delete'], 'resource' => 'AdminBeesBlogPostController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:forcedeleteimage']],
             ['handler' => 'processImage', 'key' => 'process:image', 'permissions' => ['edit'], 'resource' => 'AdminBeesBlogPostController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => ['action:image']],
@@ -136,7 +125,7 @@ class AdminOperationPolicyRegistry
             ['handler' => 'ajaxProcessUpdateOrderMessage', 'key' => 'ajax:updateordermessage', 'permissions' => ['edit'], 'resource' => 'AdminCartsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => ['ajax:updateordermessage']],
             ['handler' => 'ajaxProcessUpdateProductPrice', 'key' => 'ajax:updateproductprice', 'permissions' => ['edit'], 'resource' => 'AdminCartsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => ['ajax:updateproductprice']],
             ['handler' => 'ajaxProcessUpdateQty', 'key' => 'ajax:updateqty', 'permissions' => ['edit'], 'resource' => 'AdminCartsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => ['ajax:updateqty']],
-            ['handler' => 'postProcess', 'key' => 'handler:postprocess.delete', 'permissions' => ['delete'], 'resource' => 'AdminCartsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => ['value:delete_empty_carts', 'value:deleteoldcarts']],
+            ['handler' => 'postProcess', 'key' => 'handler:postprocess.delete', 'permissions' => ['delete'], 'resource' => 'AdminCartsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => ['submit:delete_empty_carts', 'submit:deleteoldcarts']],
             ['handler' => 'processBulkDelete', 'key' => 'process:bulkdelete', 'permissions' => ['delete'], 'resource' => 'AdminCartsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => ['action:bulkdelete']],
             ['handler' => 'processDelete', 'key' => 'process:delete', 'permissions' => ['delete'], 'resource' => 'AdminCartsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => ['action:delete']],
             ['handler' => 'processDeleteEmptyCarts', 'key' => 'process:deleteemptycarts', 'permissions' => ['delete'], 'resource' => 'AdminCartsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => ['action:deleteemptycarts']],
@@ -249,10 +238,10 @@ class AdminOperationPolicyRegistry
             ['handler' => 'processDelete', 'key' => 'process:delete', 'permissions' => ['delete'], 'resource' => 'AdminEmailsController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['action:delete']],
         ],
         'AdminEmployeesController' => [
-            ['handler' => 'ajaxProcessDisableCampaign', 'key' => 'ajax:disablecampaign', 'permissions' => ['edit'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:disablecampaign']],
-            ['handler' => 'ajaxProcessFormLanguage', 'key' => 'ajax:formlanguage', 'permissions' => ['view'], 'resource' => 'AdminEmployeesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:formlanguage']],
+            ['handler' => 'ajaxProcessDisableCampaign', 'key' => 'ajax:disablecampaign', 'permissions' => ['self'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:disablecampaign']],
+            ['handler' => 'ajaxProcessFormLanguage', 'key' => 'ajax:formlanguage', 'permissions' => ['self'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:formlanguage']],
             ['handler' => 'ajaxProcessGetTabByIdProfile', 'key' => 'ajax:gettabbyidprofile', 'permissions' => ['view'], 'resource' => 'AdminEmployeesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:gettabbyidprofile']],
-            ['handler' => 'ajaxProcessToggleMenu', 'key' => 'ajax:togglemenu', 'permissions' => ['edit'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:togglemenu']],
+            ['handler' => 'ajaxProcessToggleMenu', 'key' => 'ajax:togglemenu', 'permissions' => ['self'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:togglemenu']],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.add', 'permissions' => ['add'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitAddemployee']],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.delete', 'permissions' => ['delete'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitBulkdeleteemployee', 'value:deleteemployee']],
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.edit', 'permissions' => ['edit'], 'resource' => 'AdminEmployeesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitBulkdisableSelectionemployee', 'value:status', 'value:statusemployee']],
@@ -319,6 +308,7 @@ class AdminOperationPolicyRegistry
             ['handler' => 'postProcess', 'key' => 'handler:postprocess.edit', 'permissions' => ['edit'], 'resource' => 'AdminImagesController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitRegenerate', 'submit:submitOptions']],
         ],
         'AdminImportController' => [
+            ['handler' => 'postProcess', 'key' => 'view:importpreview', 'permissions' => ['view'], 'resource' => 'AdminImportController', 'mutates' => false, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['submit:submitImportFile']],
             ['handler' => 'ajaxProcessDeleteImportMatchs', 'key' => 'ajax:deleteimportmatchs', 'permissions' => ['delete'], 'resource' => 'AdminImportController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:deleteimportmatchs']],
             ['handler' => 'ajaxProcessImport', 'key' => 'ajax:import', 'permissions' => ['add'], 'resource' => 'AdminImportController', 'mutates' => true, 'methods' => ['POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:import']],
             ['handler' => 'ajaxProcessLoadImportMatchs', 'key' => 'ajax:loadimportmatchs', 'permissions' => ['add'], 'resource' => 'AdminImportController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => ['ajax:loadimportmatchs']],
@@ -634,6 +624,40 @@ class AdminOperationPolicyRegistry
         ],
     ];
 
+    const DISPLAY_DEFINITIONS = [
+        'AdminCartRulesController' => [
+            ['handler' => 'displayAjaxSearchCartRuleVouchers', 'key' => 'displayajax:searchcartrulevouchers', 'permissions' => ['view'], 'resource' => 'AdminCartRulesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => []],
+        ],
+        'AdminCartsController' => [
+            ['handler' => 'displayAjaxSearchCarts', 'key' => 'displayajax:searchcarts', 'permissions' => ['view'], 'resource' => 'AdminCartsController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => []],
+            ['handler' => 'displayAjaxGetSummary', 'key' => 'displayajax:getsummary', 'permissions' => ['view'], 'resource' => 'AdminCartsController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'cart_shop', 'triggers' => []],
+        ],
+        'AdminInformationController' => [
+            ['handler' => 'displayAjaxCheckFiles', 'key' => 'displayajax:checkfiles', 'permissions' => ['view'], 'resource' => 'AdminInformationController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+            ['handler' => 'displayAjaxRunTests', 'key' => 'displayajax:runtests', 'permissions' => ['edit'], 'resource' => 'AdminInformationController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+        ],
+        'AdminModulesController' => [
+            ['handler' => 'displayAjaxRefreshModuleList', 'key' => 'displayajax:refreshmodulelist', 'permissions' => ['view'], 'resource' => 'AdminModulesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+        ],
+        'AdminPerformanceController' => [
+            ['handler' => 'displayAjaxTestMemcachedServer', 'key' => 'displayajax:testmemcachedserver', 'permissions' => ['edit'], 'resource' => 'AdminPerformanceController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+            ['handler' => 'displayAjaxTestRedisServer', 'key' => 'displayajax:testredisserver', 'permissions' => ['edit'], 'resource' => 'AdminPerformanceController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+            ['handler' => 'displayAjaxUpdateDynamicHooks', 'key' => 'displayajax:updatedynamichooks', 'permissions' => ['edit'], 'resource' => 'AdminPerformanceController', 'mutates' => true, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+        ],
+        'AdminShopController' => [
+            ['handler' => 'displayAjaxGetCategoriesFromRootCategory', 'key' => 'displayajax:getcategoriesfromrootcategory', 'permissions' => ['view'], 'resource' => 'AdminShopController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'requested_shop', 'triggers' => []],
+        ],
+        'AdminStatesController' => [
+            ['handler' => 'displayAjaxStates', 'key' => 'displayajax:states', 'permissions' => ['view'], 'resource' => 'AdminStatesController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+        ],
+        'AdminStatsController' => [
+            ['handler' => 'displayAjaxGetKpi', 'key' => 'displayajax:getkpi', 'permissions' => ['view'], 'resource' => 'AdminStatsController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => 'current_shop', 'triggers' => []],
+        ],
+        'AdminTaxRulesGroupController' => [
+            ['handler' => 'displayAjaxUpdateTaxRule', 'key' => 'displayajax:updatetaxrule', 'permissions' => ['view'], 'resource' => 'AdminTaxRulesGroupController', 'mutates' => false, 'methods' => ['GET', 'POST'], 'tokenRequired' => true, 'scope' => null, 'triggers' => []],
+        ],
+    ];
+
     const BUNDLED_CONTROLLERS = [
         'AdminBeesBlogCategoryController',
         'AdminBeesBlogImagesController',
@@ -654,7 +678,58 @@ class AdminOperationPolicyRegistry
         'htmlblock',
     ];
 
+    const BUNDLED_CONTROLLER_MODULES = [
+        'AdminBeesBlogCategoryController' => 'beesblog',
+        'AdminBeesBlogImagesController' => 'beesblog',
+        'AdminBeesBlogPostController' => 'beesblog',
+        'AdminBlockCategoriesController' => 'blockcategories',
+        'AdminCollectLogsBackendController' => 'collectlogs',
+        'AdminCoreUpdaterController' => 'coreupdater',
+        'AdminDashgoalsController' => 'dashgoals',
+        'AdminHTMLBlockController' => 'htmlblock',
+    ];
+
+    public static function getBundledControllerModule(string $controllerClass): ?string
+    {
+        return static::BUNDLED_CONTROLLER_MODULES[static::normalizeControllerClass($controllerClass)] ?? null;
+    }
+
     const DEFERRED_DIRECT_ENDPOINTS = [];
+
+    const SUPERADMIN_CONTROLLERS = ['AdminAccessController', 'AdminAuthorizationController', 'AdminCoreUpdaterController'];
+
+    public static function requiresSuperAdmin(string $controllerClass): bool
+    {
+        return in_array(static::normalizeControllerClass($controllerClass), static::SUPERADMIN_CONTROLLERS, true);
+    }
+
+    // Framework CRUD scope is a contract, not an inference from unrelated
+    // custom handlers. Adding an image policy must not un-scope product CRUD.
+    const DEFAULT_SCOPES = [
+        'AdminAttributeGeneratorController' => 'current_shop',
+        'AdminBeesBlogCategoryController' => 'current_shop',
+        'AdminBeesBlogImagesController' => 'current_shop',
+        'AdminBeesBlogPostController' => 'current_shop',
+        'AdminBlockCategoriesController' => 'current_shop',
+        'AdminCarrierWizardController' => 'current_shop',
+        'AdminCategoriesController' => 'current_shop',
+        'AdminCustomerThreadsController' => 'current_shop',
+        'AdminHTMLBlockController' => 'current_shop',
+        'AdminModulesPositionsController' => 'current_shop',
+        'AdminReturnController' => 'current_shop',
+        'AdminStatsController' => 'current_shop',
+        'AdminThemesController' => 'current_shop',
+        'AdminAttachmentsController' => 'attachment_shop',
+        'AdminCartsController' => 'cart_shop',
+        'AdminEmployeesController' => 'current_shop',
+        'AdminOrdersController' => 'order_shop',
+        'AdminPdfController' => 'related_document_shop',
+        'AdminProductsController' => 'product_shop',
+        'AdminShopController' => 'requested_shop',
+        'AdminShopGroupController' => 'shop_group',
+        'AdminShopUrlController' => 'requested_shop',
+        'AdminSupplyOrdersController' => 'supply_order_shop',
+    ];
 
     /**
      * @param string $controllerClass
@@ -675,7 +750,10 @@ class AdminOperationPolicyRegistry
                 $definition['mutates'],
                 $definition['methods'],
                 $definition['tokenRequired'],
-                $definition['scope'],
+                $definition['scope'] ?? (in_array($definition['handler'], [
+                    'processAdd', 'processUpdate', 'processDelete', 'processDeleteImage',
+                    'processStatus', 'processPosition', 'processBulkDelete',
+                ], true) ? static::getDefaultScope($controllerClass) : null),
                 [],
                 $definition['triggers'],
                 $definition['handler']
@@ -694,14 +772,10 @@ class AdminOperationPolicyRegistry
      */
     public static function usesFrameworkDefault(string $handler): bool
     {
-        if (strpos($handler, 'process') !== 0) {
-            return false;
-        }
-        $action = substr($handler, strlen('process'));
-        return (bool)preg_match(
-            '/^(bulk)?(delete|remove)|^(add|new|duplicate|save|update|bulk|enable|disable|status|toggle|position|submit)/i',
-            $action
-        );
+        // Save is the only declaration whose permission depends on whether
+        // this request creates or updates an object. Preserve every reviewed
+        // custom policy, including those with a CRUD-looking name.
+        return $handler === 'processSave';
     }
 
     /**
@@ -710,11 +784,15 @@ class AdminOperationPolicyRegistry
      */
     public static function getDefinitions(?string $controllerClass = null): array
     {
+        $definitions = static::DEFINITIONS;
+        foreach (static::DISPLAY_DEFINITIONS as $controller => $entries) {
+            $definitions[$controller] = array_merge($definitions[$controller] ?? [], $entries);
+        }
         if ($controllerClass === null) {
-            return static::DEFINITIONS;
+            return $definitions;
         }
         $controllerClass = static::normalizeControllerClass($controllerClass);
-        return static::DEFINITIONS[$controllerClass] ?? [];
+        return $definitions[$controllerClass] ?? [];
     }
 
     /**
@@ -768,13 +846,7 @@ class AdminOperationPolicyRegistry
      */
     public static function getDefaultScope(string $controllerClass): ?string
     {
-        $scopes = [];
-        foreach (static::getDefinitions($controllerClass) as $definition) {
-            if ($definition['scope'] !== null) {
-                $scopes[$definition['scope']] = true;
-            }
-        }
-        return count($scopes) === 1 ? (string)key($scopes) : null;
+        return static::DEFAULT_SCOPES[static::normalizeControllerClass($controllerClass)] ?? null;
     }
 
     /**
@@ -787,7 +859,11 @@ class AdminOperationPolicyRegistry
     public static function getFingerprint(): string
     {
         return hash('sha256', json_encode([
-            'policies' => static::DEFINITIONS,
+            'policies' => static::getDefinitions(),
+            'defaultScopes' => static::DEFAULT_SCOPES,
+            'bundledControllers' => static::BUNDLED_CONTROLLERS,
+            'bundledControllerModules' => static::BUNDLED_CONTROLLER_MODULES,
+            'superadminControllers' => static::SUPERADMIN_CONTROLLERS,
             'bundledModules' => static::BUNDLED_MODULES,
             'deferredDirectEndpoints' => static::DEFERRED_DIRECT_ENDPOINTS,
             'scopes' => AdminScopeResolverRegistry::getDefinitions(),

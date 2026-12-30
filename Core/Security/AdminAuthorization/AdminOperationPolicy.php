@@ -95,6 +95,10 @@ class AdminOperationPolicy
             }
         }
 
+        if ($mutates && (!$tokenRequired || !array_diff($permissions, [static::PERMISSION_VIEW]))) {
+            throw new \InvalidArgumentException('Mutating admin policies require a token and a write, self, or superadmin permission');
+        }
+
         foreach ($legacyAliases as $alias) {
             static::assertOperationKey($alias);
         }

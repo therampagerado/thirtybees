@@ -1,0 +1,103 @@
+name: Back Office authorization
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, mbstring, zip, gd, pdo_mysql, yaml
+          coverage: none
+          tools: composer:v2
+      - name: Install locked dependencies
+        env:
+          COMPOSER_VENDOR_DIR: ${{ github.workspace }}/vendor
+        run: |
+          cp composer/php8.3/composer.json composer.json
+          cp composer/php8.3/composer.lock composer.lock
+          composer install --prefer-dist --no-interaction --no-progress
+      - name: Check policies, source inventory and regression contracts
+        run: php vendor/bin/phpunit -c tests/Authorization/phpunit.xml --no-progress
+      - name: Lint authorization implementation
+        run: find Core/Security/AdminAuthorization -name '*.php' -print0 | xargs -0 -n1 php -l
+
+  installed-shop:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: authorization-ci
+          MYSQL_DATABASE: thirtybees
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pauthorization-ci"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, mbstring, zip, gd, pdo_mysql, intl, soap, yaml
+          coverage: none
+          tools: composer:v2
+      - name: Install locked dependencies
+        env:
+          COMPOSER_VENDOR_DIR: ${{ github.workspace }}/vendor
+        run: |
+          cp composer/php8.3/composer.json composer.json
+          cp composer/php8.3/composer.lock composer.lock
+          composer install --prefer-dist --no-interaction --no-progress
+      - name: Create disposable test installation
+        run: >-
+          php install-dev/index_cli.php --newsletter=0 --language=en --country=fr
+          --domain=127.0.0.1:8888 --db_server=127.0.0.1 --db_name=thirtybees
+          --db_user=root --db_password=authorization-ci --db_clear=1 --db_create=1
+          --fixtures=1 --name=thirtybees --email=test@thirty.bees
+          --firstname=thirty --lastname=bees --password=thirtybees
+      - name: Generate actors and check database installation and regressions
+        run: |
+          php vendor/bin/codecept build -c tests/Authorization/codeception.ci.yml
+          php vendor/bin/codecept run Integration AdminAuthorizationInstallationTest -c tests/Authorization/codeception.ci.yml --no-colors
+          php vendor/bin/codecept run Integration AdminBackOfficeSecurityTest -c tests/Authorization/codeception.ci.yml --no-colors
+      - name: Check authorization through real HTTP dispatch
+        run: |
+          mkdir -p tests/_output
+          sudo apt-get update
+          sudo apt-get install -y nginx php8.3-cgi
+          sudo service nginx stop
+          export TB_AUTH_PREFIX="$RUNNER_TEMP/authorization-nginx"
+          export TB_AUTH_CERT="$GITHUB_WORKSPACE/tests/_output/authorization-cert.pem"
+          export TB_AUTH_KEY="$RUNNER_TEMP/authorization-key.pem"
+          mkdir -p "$TB_AUTH_PREFIX"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$TB_AUTH_KEY" -out "$TB_AUTH_CERT" -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+          php tests/Authorization/configure-https.php
+          PHP_INI_SCAN_DIR=/etc/php/8.3/cli/conf.d PHP_FCGI_MAX_REQUESTS=0 php-cgi8.3 -c /etc/php/8.3/cli/php.ini -b 127.0.0.1:9000 > tests/_output/authorization-php.log 2>&1 &
+          nginx -p "$TB_AUTH_PREFIX/" -c "$TB_AUTH_PREFIX/nginx.conf" -g 'daemon off;' > tests/_output/authorization-http.log 2>&1 &
+          curl --retry 10 --retry-connrefused --retry-delay 1 --cacert "$TB_AUTH_CERT" --fail --silent 'https://127.0.0.1:8888/admin-dev/index.php?controller=AdminLogin' > /dev/null
+          php vendor/bin/codecept run Functional Back/AdminAuthorizationCest -c tests/Authorization/codeception.ci.yml --no-colors
+          php vendor/bin/codecept run Functional Back/AdminAuthorizationRuntimeCest -c tests/Authorization/codeception.ci.yml --no-colors
+          php vendor/bin/codecept run Functional Back/AdminSecurityRegressionCest -c tests/Authorization/codeception.ci.yml --no-colors

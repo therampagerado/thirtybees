@@ -862,7 +862,11 @@ class DispatcherCore
         Hook::triggerEvent('actionDispatcher', $paramsHookActionDispatcher);
 
         // Running controller
-        $controller->run();
+        if ($controller instanceof AdminController) {
+            (new \Thirtybees\Core\Security\AdminAuthorization\AdminControllerDispatchGuard())->run($controller);
+        } else {
+            $controller->run();
+        }
     }
 
     /**

@@ -71,6 +71,13 @@ class AdminRequestEnforcer
             }
         }
 
+        if ((AdminOperationPolicyRegistry::requiresSuperAdmin($context->getControllerClass())
+            || AdminOperationPolicyRegistry::requiresSuperAdmin($policy->getResourceClass()))
+            && !$employee->isSuperAdmin()
+        ) {
+            return $this->deny(AdminAuthorizationDecision::DENY_PERMISSION, $operationKey);
+        }
+
         foreach ($policy->getPermissions() as $permission) {
             if (!$this->hasPermission($employee, $policy->getResourceClass(), $permission)) {
                 return $this->deny(AdminAuthorizationDecision::DENY_PERMISSION, $operationKey);

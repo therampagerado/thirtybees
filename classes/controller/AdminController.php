@@ -4262,8 +4262,7 @@ class AdminControllerCore extends Controller implements DatasetQuery
                 $audit->recordDecision($context, $resolution, $decision);
             }
 
-            $runMethod = new ReflectionMethod($this, 'run');
-            $audit->recordRunOverride($context, $runMethod->getDeclaringClass()->getName());
+            // Dispatcher observes run() overrides before entering them.
         } catch (Throwable $e) {
             // Audit-only compatibility instrumentation must not change the
             // behavior of existing controllers or third-party modules.
@@ -4425,11 +4424,23 @@ class AdminControllerCore extends Controller implements DatasetQuery
     /**
      * @return AdminRequestContext
      */
+    final public function getAdminDispatchAuthorizationContext(): AdminRequestContext
+    {
+        return $this->createAdminRequestAuthorizationContext();
+    }
+
     protected function createAdminRequestAuthorizationContext(): AdminRequestContext
     {
         $moduleName = null;
         $origin = AdminRequestContext::ORIGIN_CORE;
-        if ($this->controller_type === 'moduleadmin') {
+        $forwardedModule = $this->controller_name === 'AdminModules'
+            && ($this->ajax || Tools::getValue('ajax'))
+            && !method_exists($this, 'ajaxProcess'.AdminOperationResolver::normalizeAction(Tools::getValue('action', '')))
+            && is_string(Tools::getValue('configure')) && Validate::isModuleName(Tools::getValue('configure'));
+        if ($this->controller_type === 'moduleadmin' || $forwardedModule) {
+            if ($forwardedModule) {
+                $moduleName = Tools::getValue('configure');
+            }
             if (isset($this->module) && is_object($this->module) && isset($this->module->name)) {
                 $moduleName = (string)$this->module->name;
             }
@@ -4478,7 +4489,7 @@ class AdminControllerCore extends Controller implements DatasetQuery
             $moduleName,
             $origin,
             Tools::getRequestMethod(),
-            (bool)$this->ajax,
+            (bool)($this->ajax || Tools::getValue('ajax')),
             $employeeId,
             $profileId,
             is_array($_GET) ? $_GET : [],
@@ -4495,6 +4506,12 @@ class AdminControllerCore extends Controller implements DatasetQuery
                 'hasAjaxAction' => $requestedAction !== ''
                     && method_exists($this, 'ajaxProcess'.$requestedAction),
                 'hasDefaultAjaxAction' => method_exists($this, 'ajaxProcess'),
+                'hasDisplayAjaxAction' => $requestedAction !== ''
+                    && method_exists($this, 'displayAjax'.$requestedAction),
+                'hasDefaultDisplayAjaxAction' => method_exists($this, 'displayAjax')
+                    && (new ReflectionMethod($this, 'displayAjax'))->getDeclaringClass()->getName() !== 'AdminControllerCore',
+                'hasModuleAjaxAction' => $this->controller_name === 'AdminModules'
+                    && is_string(Tools::getValue('configure')) && Tools::getValue('configure') !== '',
                 'selectedObjectIds' => array_values($selectedObjectIds),
                 'contextType' => Shop::getContext(),
                 'contextShopId' => (int)Shop::getContextShopID(),

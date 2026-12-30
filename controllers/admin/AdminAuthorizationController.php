@@ -271,7 +271,12 @@ class AdminAuthorizationControllerCore extends AdminController implements Initia
      */
     public static function initializationCallback(Db $conn)
     {
-        $idTab = (int)Tab::getIdFromClassName('AdminAuthorization');
+        // XML installation can populate tabs after the in-process Tab cache
+        // was built. Query persisted state before deciding to create a tab.
+        $findTab = static function () use ($conn): int {
+            return (int)$conn->getValue('SELECT id_tab FROM `'._DB_PREFIX_."tab` WHERE class_name='AdminAuthorization' ORDER BY id_tab");
+        };
+        $idTab = $findTab();
         if (!$idTab) {
             $tab = new Tab();
             $tab->class_name = 'AdminAuthorization';
@@ -286,10 +291,24 @@ class AdminAuthorizationControllerCore extends AdminController implements Initia
                 // Tab::add() can report a secondary access-row failure after
                 // the tab itself was committed. Recover that idempotent partial
                 // result and let the explicit access repair below finish it.
-                $idTab = (int)Tab::getIdFromClassName('AdminAuthorization');
+                $idTab = $findTab();
                 if (!$idTab) {
                     throw new PrestaShopException('Failed to create the back-office authorization tab');
                 }
+            }
+        }
+
+        foreach ($conn->getArray('SELECT id_tab FROM `'._DB_PREFIX_."tab` WHERE class_name='AdminAuthorization' AND id_tab != ".$idTab) as $duplicate) {
+            $duplicateId = (int)$duplicate['id_tab'];
+            $conn->update('tab', ['id_parent' => $idTab], 'id_parent='.$duplicateId);
+            if (!(new Tab($duplicateId))->delete()) {
+                throw new PrestaShopException('Failed to repair duplicate back-office authorization tab');
+            }
+        }
+        if ((int)Tab::getIdFromClassName('AdminAuthorization') !== $idTab) {
+            // Tab::save() invalidates the class-name cache before updating.
+            if (!(new Tab($idTab))->save()) {
+                throw new PrestaShopException('Failed to refresh the back-office authorization tab');
             }
         }
 

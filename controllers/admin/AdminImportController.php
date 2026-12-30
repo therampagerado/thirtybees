@@ -35,12 +35,16 @@ use Thirtybees\Core\Import\ImportEntityType;
 use Thirtybees\Core\Security\AdminAuthorization\AdminImportAuthorization;
 use Thirtybees\Core\Security\AdminAuthorization\AdminImportAuthorizationException;
 use Thirtybees\Core\Security\AdminAuthorization\AdminImportFileDownloader;
+use Thirtybees\Core\Security\AdminAuthorization\AdminImportPreflightReceipt;
 
 /**
  * Class AdminImportControllerCore
  */
 class AdminImportControllerCore extends AdminController
 {
+    /** @var string|null */
+    protected $importAuthorizationReceipt;
+
     const MAX_COLUMNS = 6;
     const UNFRIENDLY_ERROR = false;
     const MAX_LINE_SIZE = 0;
@@ -1269,7 +1273,7 @@ class AdminImportControllerCore extends AdminController
         // Check if the CSV file exist
         if (Tools::getValue('filename')) {
             $entityType = $this->getSelectedEntity();
-            if (!$this->preflightImport($entityType)) {
+            if (!$this->preflightImport($entityType, max(0, (int)$offset), $limit ? (int)$limit : null)) {
                 return;
             }
             $shopIsFeatureActive = Shop::isFeatureActive();
@@ -1288,6 +1292,15 @@ class AdminImportControllerCore extends AdminController
                 } else {
                     $this->warnings[] = $this->l('Failed to deserialize cross-requests variables');
                 }
+            }
+
+            if ($this->importAuthorizationReceipt !== null) {
+                $crossStepsVariables['adminAuthorizationReceipt'] = $this->importAuthorizationReceipt;
+            }
+            if ($entityType === static::ENTITY_TYPE_PRODUCTS && (int)$moreStep === 1
+                && !$this->authorizeImportAccessoryBatch($crossStepsVariables, max(0, (int)$offset), $limit ? (int)$limit : null)
+            ) {
+                return;
             }
 
             if (static::hasEntityType($entityType)) {
@@ -1386,10 +1399,11 @@ class AdminImportControllerCore extends AdminController
      *
      * @throws PrestaShopException
      */
-    protected function preflightImport(string $entityType): bool
+    protected function preflightImport(string $entityType, int $offset = 0, ?int $limit = null): bool
     {
+        $this->importAuthorizationReceipt = null;
         try {
-            $authorization = new AdminImportAuthorization($this->context->employee);
+            $authorization = $this->createImportAuthorization();
             try {
                 $authorization->authorizeEntity($entityType, (bool)Tools::getValue('truncate'));
             } catch (AdminImportAuthorizationException $e) {
@@ -1398,9 +1412,24 @@ class AdminImportControllerCore extends AdminController
                 }
             }
             $this->receiveTab();
-            $source = $this->openDataSource();
+            $identity = $this->getImportPreflightIdentity($entityType);
+            $receipts = $this->createImportPreflightReceipt();
+            $crossSteps = json_decode((string)Tools::getValue('crossStepsVars', ''), true);
+            $receipt = is_array($crossSteps) ? ($crossSteps['adminAuthorizationReceipt'] ?? null) : null;
+            $batchOnly = $identity !== null && $limit !== null && $limit > 0
+                && ($offset > 0 || Tools::getIntValue('moreStep') > 0)
+                && $receipts->verify($receipt, $identity);
+            if ($batchOnly && $entityType === static::ENTITY_TYPE_PRODUCTS && Tools::getIntValue('moreStep') === 1) {
+                // Accessory offsets address the resumed object map, not CSV
+                // rows. The caller authorizes that exact map before dispatch.
+                $this->importAuthorizationReceipt = $receipt;
+                return true;
+            }
+            $source = $this->openDataSource($batchOnly ? $offset : 0);
             try {
-                while ($row = $source->getRow()) {
+                $checked = 0;
+                while ((!$batchOnly || $checked < $limit) && ($row = $source->getRow())) {
+                    ++$checked;
                     if (count($row) === 1 && $row[0] === null) {
                         continue;
                     }
@@ -1419,12 +1448,85 @@ class AdminImportControllerCore extends AdminController
             } finally {
                 $source->close();
             }
+            if ($identity !== $this->getImportPreflightIdentity($entityType)) {
+                throw new PrestaShopException('Import source or authorization context changed during preflight');
+            }
+            // No client-provided receipt is ever issued before a successful
+            // full preflight. Every resumed batch still checks live authority.
+            $this->importAuthorizationReceipt = $identity === null ? null
+                : ($batchOnly ? $receipt : $receipts->issue($identity));
             return true;
         } catch (PrestaShopException $e) {
             http_response_code(403);
             $this->errors[] = $e->getMessage();
             return false;
         }
+    }
+
+    protected function createImportAuthorization(): AdminImportAuthorization
+    {
+        return new AdminImportAuthorization($this->context->employee);
+    }
+
+    protected function authorizeImportAccessoryBatch(array $variables, int $offset, ?int $limit): bool
+    {
+        try {
+            $accessories = $variables['accessories'] ?? [];
+            if (!is_array($accessories)) {
+                throw new AdminImportAuthorizationException('deny_scope_unresolved', 'Invalid accessory batch');
+            }
+            $authorization = $this->createImportAuthorization();
+            foreach (array_slice($accessories, $offset, $limit, true) as $productId => $links) {
+                if (!ctype_digit((string)$productId) || (int)$productId <= 0 || !is_array($links)) {
+                    throw new AdminImportAuthorizationException('deny_scope_unresolved', 'Invalid accessory target');
+                }
+                $authorization->authorizeRow(static::ENTITY_TYPE_PRODUCTS, ['id' => (int)$productId], $this->multiple_value_separator);
+                foreach ($links as $link) {
+                    if (!is_scalar($link) || !($ids = static::getExistingIdsFromIdsOrRefs([$link]))) {
+                        throw new AdminImportAuthorizationException('deny_scope_unresolved', 'Unable to resolve accessory target');
+                    }
+                    foreach ($ids as $id) {
+                        $authorization->authorizeRow(static::ENTITY_TYPE_PRODUCTS, ['id' => (int)$id], $this->multiple_value_separator);
+                    }
+                }
+            }
+            return true;
+        } catch (AdminImportAuthorizationException $e) {
+            if ($this->shouldBlockAdminAuthorizationFailure($e->getReason())) {
+                http_response_code(403);
+                $this->errors[] = $e->getMessage();
+                return false;
+            }
+            return true;
+        }
+    }
+
+    protected function createImportPreflightReceipt(): AdminImportPreflightReceipt
+    {
+        return new AdminImportPreflightReceipt();
+    }
+
+    /** Bind the receipt to file bytes, mapping/options, employee and shop context. */
+    protected function getImportPreflightIdentity(string $entityType): ?array
+    {
+        $file = realpath(static::getPath(Tools::getValue('filename')));
+        $digest = $file && is_readable($file) ? hash_file('sha256', $file) : false;
+        if ($digest === false) {
+            return null;
+        }
+        $options = array_replace($_GET, $_POST);
+        foreach (['offset', 'limit', 'moreStep', 'validateOnly', 'crossStepsVars', 'token', 'ajax', 'action'] as $key) {
+            unset($options[$key]);
+        }
+        ksort($options);
+        return [
+            'file' => $file, 'digest' => $digest, 'entity' => $entityType, 'options' => $options,
+            'employee' => (int)$this->context->employee->id,
+            'profile' => (int)$this->context->employee->id_profile,
+            'shops' => Shop::getContextListShopID(),
+            'policy' => \Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicyRegistry::getFingerprint(),
+            'mode' => \Thirtybees\Core\Security\AdminAuthorization\AdminRequestAuthorizer::getConfiguredMode(),
+        ];
     }
 
     protected function authorizeImportRequest(): bool

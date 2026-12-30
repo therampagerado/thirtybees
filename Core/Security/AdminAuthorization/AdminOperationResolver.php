@@ -1,542 +1,281 @@
 <?php
 /**
  * Copyright (C) 2017-2026 thirty bees
- *
  * @license Open Software License (OSL 3.0)
  */
-
 namespace Thirtybees\Core\Security\AdminAuthorization;
 
-/**
- * Translates legacy back-office request parameters into one canonical
- * operation without consulting permissions or changing controller state.
- */
+/** Resolves all dispatch signals before choosing one canonical operation. */
 class AdminOperationResolver
 {
-    /**
-     * @param AdminRequestContext $context
-     * @param AdminOperationPolicy[] $explicitPolicies
-     * @return AdminOperationResolution
-     */
     public function resolve(AdminRequestContext $context, array $explicitPolicies = []): AdminOperationResolution
     {
-        $policies = $this->indexPolicies($explicitPolicies);
-        $action = static::normalizeAction($context->getRequestValue('action', ''));
-
-        if ($context->isAjax()) {
-            if ($action !== '' && (bool)$context->getControllerMetadata('hasAjaxAction', false)) {
-                return $this->resolveOperation('ajax:'.$action, $action, null, $policies, false);
-            }
-            if ((bool)$context->getControllerMetadata('hasDefaultAjaxAction', false)) {
-                return $this->resolveOperation('ajax:default', 'default', null, $policies, false);
-            }
-
-            return $this->resolveOperation(
-                'view:list',
-                'list',
-                $this->createPolicy($context, 'view:list', [AdminOperationPolicy::PERMISSION_VIEW], false, ['GET', 'POST'], false),
-                $policies,
-                false
-            );
-        }
-
-        $table = (string)$context->getControllerMetadata('table', '');
-        $listId = (string)$context->getControllerMetadata('listId', $table);
-        $identifier = (string)$context->getControllerMetadata('identifier', '');
-        $objectId = (int)$context->getControllerMetadata('objectId', 0);
-        $ambiguous = $this->hasConflictingSignals($context, $table, $listId, $identifier, $objectId);
-
-        if ($context->hasQueryValue('deleteImage')) {
-            return $this->resolveOperation(
-                'process:deleteimage',
-                'deleteImage',
-                $this->createPolicy($context, 'process:deleteimage', [AdminOperationPolicy::PERMISSION_DELETE], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($table !== '' && $context->hasQueryValue('delete'.$table)) {
-            return $this->resolveOperation(
-                'process:delete',
-                'delete',
-                $this->createPolicy($context, 'process:delete', [AdminOperationPolicy::PERMISSION_DELETE], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if (($context->hasQueryValue('status'.$table) || $context->hasQueryValue('status'))
-            && $identifier !== ''
-            && $context->getRequestValue($identifier)
-        ) {
-            return $this->resolveOperation(
-                'process:status',
-                'status',
-                $this->createPolicy($context, 'process:status', [AdminOperationPolicy::PERMISSION_EDIT], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($context->hasQueryValue('position')) {
-            return $this->resolveOperation(
-                'process:position',
-                'position',
-                $this->createPolicy($context, 'process:position', [AdminOperationPolicy::PERMISSION_EDIT], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($table !== '' && $this->isSaveSubmitted($context, $table)) {
-            $permission = $objectId
-                ? AdminOperationPolicy::PERMISSION_EDIT
-                : AdminOperationPolicy::PERMISSION_ADD;
-            return $this->resolveOperation(
-                'process:save',
-                'save',
-                $this->createPolicy($context, 'process:save', [$permission], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($table !== '' && $context->hasQueryValue('add'.$table)) {
-            return $this->resolveOperation(
-                'view:add',
-                'new',
-                $this->createPolicy($context, 'view:add', [AdminOperationPolicy::PERMISSION_ADD], false, ['GET'], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($table !== ''
-            && $identifier !== ''
-            && $context->hasQueryValue('update'.$table)
-            && $context->hasQueryValue($identifier)
-        ) {
-            return $this->resolveOperation(
-                'view:edit',
-                'edit',
-                $this->createPolicy($context, 'view:edit', [AdminOperationPolicy::PERMISSION_EDIT], false, ['GET'], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($table !== '' && $context->hasQueryValue('view'.$table)) {
-            return $this->resolveOperation(
-                'view:object',
-                'view',
-                $this->createPolicy($context, 'view:object', [AdminOperationPolicy::PERMISSION_VIEW], false, ['GET'], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($table !== '' && $context->hasQueryValue('details'.$table)) {
-            return $this->resolveOperation(
-                'view:details',
-                'details',
-                $this->createPolicy($context, 'view:details', [AdminOperationPolicy::PERMISSION_VIEW], false, ['GET'], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($table !== '' && $context->hasQueryValue('export'.$table)) {
-            return $this->resolveOperation(
-                'process:export',
-                'export',
-                $this->createPolicy($context, 'process:export', [AdminOperationPolicy::PERMISSION_VIEW], false, ['GET'], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($listId !== '' && $context->hasBodyValue('submitReset'.$listId)) {
-            return $this->resolveOperation(
-                'process:resetfilters',
-                'resetFilters',
-                $this->createPolicy($context, 'process:resetfilters', [AdminOperationPolicy::PERMISSION_VIEW], true, ['POST'], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if (($table !== '' && $context->isSubmitted('submitOptions'.$table)) || $context->isSubmitted('submitOptions')) {
-            return $this->resolveOperation(
-                'process:updateoptions',
-                'updateOptions',
-                $this->createPolicy($context, 'process:updateoptions', [AdminOperationPolicy::PERMISSION_EDIT], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        if ($action !== '' && (bool)$context->getControllerMetadata('hasProcessAction', false)) {
-            $policy = $this->createGenericActionPolicy($context, $action, $objectId);
-            return $this->resolveOperation('process:'.$action, $action, $policy, $policies, $ambiguous);
-        }
-
-        if ($context->isSubmitted('submitFields') && (bool)$context->getControllerMetadata('requiredDatabase', false)) {
-            return $this->resolveOperation(
-                'process:updatefields',
-                'updateFields',
-                $this->createPolicy(
-                    $context,
-                    'process:updatefields',
-                    [AdminOperationPolicy::PERMISSION_ADD, AdminOperationPolicy::PERMISSION_DELETE],
-                    true
-                ),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        $bulkAction = $this->findBulkAction($context, $table);
-        if ($bulkAction !== '') {
-            $permission = strcasecmp($bulkAction, 'delete') === 0
-                ? AdminOperationPolicy::PERMISSION_DELETE
-                : AdminOperationPolicy::PERMISSION_EDIT;
-            $normalizedBulkAction = static::normalizeAction($bulkAction);
-            return $this->resolveOperation(
-                'bulk:'.$normalizedBulkAction,
-                $normalizedBulkAction,
-                $this->createPolicy($context, 'bulk:'.$normalizedBulkAction, [$permission], true, ['POST'], true),
-                $policies,
-                $ambiguous
-            );
-        }
-
-        $triggered = $this->resolveTriggeredPolicy($context, $policies, $ambiguous);
-        if ($triggered) {
-            return $triggered;
-        }
-
-        return $this->resolveOperation(
-            'view:list',
-            'list',
-            $this->createPolicy($context, 'view:list', [AdminOperationPolicy::PERMISSION_VIEW], false, ['GET', 'POST'], false),
-            $policies,
-            $ambiguous
-        );
-    }
-
-    /**
-     * Keep normalization identical to the legacy dynamic dispatcher.
-     *
-     * @param mixed $action
-     * @return string
-     */
-    public static function normalizeAction($action): string
-    {
-        if (!is_scalar($action)) {
-            return '';
-        }
-        return mb_strtolower((string)\Tools::toCamelCase((string)$action));
-    }
-
-    /**
-     * @param AdminOperationPolicy[] $policies
-     * @return array
-     */
-    private function indexPolicies(array $policies): array
-    {
         $indexed = [];
-        $ordered = [];
-        foreach ($policies as $policy) {
+        foreach ($explicitPolicies as $policy) {
             if (!$policy instanceof AdminOperationPolicy) {
                 throw new \InvalidArgumentException('Admin authorization policies must be AdminOperationPolicy objects');
             }
-            if (isset($indexed[$policy->getKey()])) {
-                throw new \InvalidArgumentException("Duplicate admin operation policy '{$policy->getKey()}'");
-            }
-            $indexed[$policy->getKey()] = [$policy, AdminOperationResolution::SOURCE_EXPLICIT];
-            $ordered[] = $policy;
-            foreach ($policy->getLegacyAliases() as $alias) {
-                if (isset($indexed[$alias])) {
-                    throw new \InvalidArgumentException("Duplicate admin operation alias '$alias'");
+            foreach (array_merge([$policy->getKey()], $policy->getLegacyAliases()) as $key) {
+                if (isset($indexed[$key])) {
+                    throw new \InvalidArgumentException("Duplicate admin operation policy '$key'");
                 }
-                $indexed[$alias] = [$policy, AdminOperationResolution::SOURCE_LEGACY_ALIAS];
+                $indexed[$key] = $policy;
             }
         }
-        return ['byKey' => $indexed, 'ordered' => $ordered];
-    }
 
-    /**
-     * @param string $key
-     * @param string $action
-     * @param AdminOperationPolicy|null $standardPolicy
-     * @param array $policies
-     * @param bool $ambiguous
-     * @return AdminOperationResolution
-     */
-    private function resolveOperation(
-        string $key,
-        string $action,
-        ?AdminOperationPolicy $standardPolicy,
-        array $policies,
-        bool $ambiguous
-    ): AdminOperationResolution {
-        if (isset($policies['byKey'][$key])) {
-            /** @var AdminOperationPolicy $policy */
-            [$policy, $source] = $policies['byKey'][$key];
-            return new AdminOperationResolution($policy->getKey(), $action, $source, $policy, $ambiguous);
+        $operations = [];
+        $table = (string)$context->getControllerMetadata('table', '');
+        $list = (string)$context->getControllerMetadata('listId', $table);
+        $objectId = (int)$context->getControllerMetadata('objectId', 0);
+        $action = static::normalizeAction($context->getRequestValue('action', ''));
+        $add = function (string $key, ?AdminOperationPolicy $fallback = null) use (&$operations, $indexed) {
+            $policy = $indexed[$key] ?? $fallback;
+            $canonical = $policy ? $policy->getKey() : $key;
+            $operations[$canonical] = new AdminOperationResolution(
+                $canonical, substr($key, strpos($key, ':') + 1),
+                isset($indexed[$key])
+                    ? ($canonical === $key ? AdminOperationResolution::SOURCE_EXPLICIT : AdminOperationResolution::SOURCE_LEGACY_ALIAS)
+                    : ($policy ? AdminOperationResolution::SOURCE_STANDARD : AdminOperationResolution::SOURCE_UNKNOWN),
+                $policy
+            );
+        };
+        if (!is_scalar($context->getRequestValue('action', ''))) {
+            $add('request:invalid-action');
         }
-        if ($standardPolicy) {
-            return new AdminOperationResolution($key, $action, AdminOperationResolution::SOURCE_STANDARD, $standardPolicy, $ambiguous);
-        }
-        return new AdminOperationResolution($key, $action, AdminOperationResolution::SOURCE_UNKNOWN, null, $ambiguous);
-    }
 
-    /**
-     * @param AdminRequestContext $context
-     * @param array $policies
-     * @param bool $ambiguous
-     * @return AdminOperationResolution|null
-     */
-    private function resolveTriggeredPolicy(
-        AdminRequestContext $context,
-        array $policies,
-        bool $ambiguous
-    ): ?AdminOperationResolution {
-        $matched = [];
-        foreach ($policies['ordered'] as $policy) {
+        $standardTriggers = [];
+        $save = false;
+        if (!$context->isAjax()) {
+            foreach (['deleteImage' => 'deleteimage', 'delete'.$table => 'delete',
+                'status'.$table => 'status', 'status' => 'status', 'position' => 'position',
+                'export'.$table => 'export'] as $trigger => $operation) {
+                if ($context->hasQueryValue($trigger) && ($table !== '' || in_array($trigger, ['deleteImage', 'status', 'position'], true))) {
+                    $add('process:'.$operation, $this->frameworkPolicy($context, $operation));
+                    $standardTriggers[$trigger] = true;
+                }
+            }
+            if ($table !== '') {
+                $saveTriggers = array_map(static function ($suffix) use ($table) { return 'submitAdd'.$table.$suffix; }, ['', 'AndStay', 'AndPreview', 'AndBackToParent']);
+                if ($context->getControllerName() === 'AdminProducts') {
+                    $saveTriggers[] = 'submitAddProductAndPreview';
+                }
+                foreach ($saveTriggers as $trigger) {
+                    if ($context->isSubmitted($trigger)) {
+                        $save = true;
+                        $standardTriggers[$trigger] = true;
+                        $add('process:save', $this->frameworkPolicy($context, 'save'));
+                    }
+                }
+                if ($context->hasQueryValue('duplicate'.$table)) {
+                    $standardTriggers['duplicate'.$table] = true;
+                    $add('process:duplicate');
+                }
+            }
+            foreach (['submitOptions'.$table, 'submitOptions'] as $trigger) {
+                if ($context->isSubmitted($trigger)) {
+                    $standardTriggers[$trigger] = true;
+                    $add('process:updateoptions', $this->frameworkPolicy($context, 'updateoptions'));
+                }
+            }
+            if ($list !== '' && $context->hasBodyValue('submitReset'.$list)) {
+                $standardTriggers['submitReset'.$list] = true;
+                $add('process:resetfilters', $this->frameworkPolicy($context, 'resetfilters'));
+            }
+            if ($context->isSubmitted('submitFields') && $context->getControllerMetadata('requiredDatabase', false)) {
+                $standardTriggers['submitFields'] = true;
+                $add('process:updatefields', $this->frameworkPolicy($context, 'updatefields'));
+            }
+            foreach ((array)$context->getControllerMetadata('bulkActions', []) as $bulk) {
+                if (!is_string($bulk)) {
+                    continue;
+                }
+                foreach (['submitBulk'.$bulk.$table, 'submitBulk'.$bulk] as $trigger) {
+                    if ($context->isSubmitted($trigger)) {
+                        $standardTriggers[$trigger] = true;
+                        $key = 'bulk:'.static::normalizeAction($bulk);
+                        $fallback = $indexed['process:bulk'.static::normalizeAction($bulk)] ?? $this->frameworkPolicy($context, 'bulk'.static::normalizeAction($bulk), $key);
+                        $add($key, $fallback);
+                    }
+                }
+            }
+            if ($context->isSubmitted('submitBulk')) {
+                $standardTriggers['submitBulk'] = true;
+                $bulk = static::normalizeAction($context->getRequestValue('select_submitBulk', ''));
+                $key = 'bulk:'.($bulk ?: 'unknown');
+                $add($key, $indexed['process:bulk'.$bulk] ?? $this->frameworkPolicy($context, 'bulk'.$bulk, $key));
+            }
+        }
+
+        if ($action !== '') {
+            if ($context->isAjax()) {
+                if ($context->getControllerMetadata('hasAjaxAction', false)) {
+                    $add('ajax:'.$action);
+                } elseif ($context->getControllerMetadata('hasModuleAjaxAction', false)) {
+                    $add('moduleajax:'.$action);
+                } elseif ($context->getControllerMetadata('hasDefaultAjaxAction', false)) {
+                    $add('ajax:default');
+                } elseif (!$context->getControllerMetadata('hasDisplayAjaxAction', false)
+                    && !$context->getControllerMetadata('hasDefaultDisplayAjaxAction', false)) {
+                    $add('ajax:'.$action);
+                }
+                if ($context->getControllerMetadata('hasDisplayAjaxAction', false)) {
+                    $add('displayajax:'.$action);
+                } elseif ($context->getControllerMetadata('hasDefaultDisplayAjaxAction', false)) {
+                    $add('displayajax:default');
+                }
+            } else {
+                $add('process:'.$action, $this->frameworkPolicy($context, $action));
+            }
+        } elseif ($context->isAjax() && $context->getControllerMetadata('hasDefaultAjaxAction', false)) {
+            $add('ajax:default');
+        }
+        if ($context->isAjax() && $action === '' && $context->getControllerMetadata('hasDefaultDisplayAjaxAction', false)) {
+            $add('displayajax:default');
+        }
+
+        $contextFlags = $table === '' ? [] : ['add'.$table, 'update'.$table, 'view'.$table, 'details'.$table];
+        $recognizedTriggers = $standardTriggers;
+        foreach ($explicitPolicies as $policy) {
             foreach ($policy->getRequestTriggers() as $trigger) {
-                if ($this->matchesTrigger($context, $trigger)) {
-                    $matched[] = $policy;
+                [$type, $name] = explode(':', $trigger, 2);
+                if (!$this->matchesTrigger($context, $type, $name)) {
+                    continue;
+                }
+                $recognizedTriggers[$name] = true;
+                if ($type === 'action' || $type === 'ajax') {
+                    if (($type === 'ajax') !== $context->isAjax()) {
+                        continue;
+                    }
+                    $channel = !$context->isAjax() ? 'process'
+                        : ($context->getControllerMetadata('hasModuleAjaxAction', false)
+                            && !$context->getControllerMetadata('hasAjaxAction', false) ? 'moduleajax' : 'ajax');
+                    $route = $channel.':'.$action;
+                    // A declared trigger can name a different canonical key.
+                    // Replace only an unresolved route, never another policy.
+                    if (isset($operations[$route]) && !$operations[$route]->isKnown()) {
+                        unset($operations[$route]);
+                    }
+                    $add($policy->getKey());
+                    continue;
+                }
+                // Lifecycle inventory entries may repeat a framework trigger.
+                // They describe that operation, not a second invocation.
+                if (isset($standardTriggers[$name]) || in_array($name, $contextFlags, true)
+                    || ($name === 'action' && $action !== '')
+                    || ($name === 'ajax' && $context->isAjax())
+                ) {
+                    continue;
+                }
+                $add($policy->getKey());
+            }
+        }
+
+        $routingKeys = ['controller', 'controllerUri', 'tab', 'token', 'ajax', 'action'];
+        $filterKeys = ['submitFilter'.$list, 'submitFilterForced', 'pagination', 'page', 'selected_pagination',
+            'select_submitBulk', $table.'Box', $list.'Box', 'id_'.$list.'_category',
+            (string)$context->getControllerMetadata('identifier', ''), 'id_category', 'sql', 'name'];
+        $isFilterKey = static function (string $key) use ($list, $filterKeys): bool {
+            return in_array($key, $filterKeys, true)
+                || ($list !== '' && preg_match('/^(local_)?'.preg_quote($list, '/').'(Filter_|Orderby$|Orderway$|_pagination$)/D', $key));
+        };
+        foreach (array_unique(array_merge($context->getQueryKeys(), $context->getBodyKeys())) as $key) {
+            $submit = preg_replace('/_[xy]$/', '', $key);
+            if (strpos($key, 'submit') === 0 && !isset($recognizedTriggers[$submit]) && !$isFilterKey($key)) {
+                $add('request:unknown-submit');
+                break;
+            }
+        }
+        if (!$operations) {
+            foreach ($context->getBodyKeys() as $key) {
+                if (!in_array($key, $routingKeys, true) && !$isFilterKey($key)) {
+                    $add('request:unknown-post');
                     break;
                 }
             }
         }
-        if (!$matched) {
-            return null;
-        }
 
-        /** @var AdminOperationPolicy $policy */
-        $policy = reset($matched);
-        return new AdminOperationResolution(
-            $policy->getKey(),
-            $policy->getHandler() ?: $policy->getKey(),
-            AdminOperationResolution::SOURCE_EXPLICIT,
-            $policy,
-            $ambiguous || count($matched) > 1
-        );
-    }
-
-    /**
-     * @param AdminRequestContext $context
-     * @param string $trigger
-     * @return bool
-     */
-    private function matchesTrigger(AdminRequestContext $context, string $trigger): bool
-    {
-        [$type, $name] = explode(':', $trigger, 2);
-        switch ($type) {
-            case 'submit':
-                return $context->isSubmitted($name);
-            case 'query':
-                return $context->hasQueryValue($name);
-            case 'body':
-                return $context->hasBodyValue($name);
-            case 'value':
-                return (bool)$context->getRequestValue($name, false);
-            case 'action':
-                return static::normalizeAction($context->getRequestValue('action', '')) === static::normalizeAction($name);
-            case 'ajax':
-                return $context->isAjax()
-                    && static::normalizeAction($context->getRequestValue('action', '')) === static::normalizeAction($name);
-        }
-        return false;
-    }
-
-    /**
-     * @param AdminRequestContext $context
-     * @param string $key
-     * @param string[] $permissions
-     * @param bool $mutates
-     * @param string[] $methods
-     * @param bool $tokenRequired
-     * @return AdminOperationPolicy
-     */
-    private function createPolicy(
-        AdminRequestContext $context,
-        string $key,
-        array $permissions,
-        bool $mutates,
-        array $methods = ['GET', 'POST'],
-        bool $tokenRequired = true
-    ): AdminOperationPolicy {
-        $scope = $context->getControllerMetadata('defaultScope');
-        if (!is_string($scope) || !AdminScopeResolverRegistry::supports($scope)) {
-            $scope = null;
-        }
-        return new AdminOperationPolicy(
-            $key,
-            $permissions,
-            $context->getControllerClass(),
-            $mutates,
-            $methods,
-            $tokenRequired,
-            $scope
-        );
-    }
-
-    /**
-     * Mirrors the current generic action prefix mapping. Unknown names remain
-     * unresolved and are surfaced by audit mode.
-     *
-     * @param AdminRequestContext $context
-     * @param string $action
-     * @param int $objectId
-     * @return AdminOperationPolicy|null
-     */
-    private function createGenericActionPolicy(
-        AdminRequestContext $context,
-        string $action,
-        int $objectId
-    ): ?AdminOperationPolicy {
-        if (preg_match('/^(bulk)?(delete|remove)/i', $action)) {
-            $permission = AdminOperationPolicy::PERMISSION_DELETE;
-        } elseif (preg_match('/^(add|new|duplicate)/i', $action)) {
-            $permission = AdminOperationPolicy::PERMISSION_ADD;
-        } elseif (preg_match('/^save/i', $action)) {
-            $permission = $objectId
-                ? AdminOperationPolicy::PERMISSION_EDIT
-                : AdminOperationPolicy::PERMISSION_ADD;
-        } elseif (preg_match('/^(update|bulk|enable|disable|status|toggle|position|submit)/i', $action)) {
-            $permission = AdminOperationPolicy::PERMISSION_EDIT;
-        } else {
-            return null;
-        }
-
-        return $this->createPolicy($context, 'process:'.$action, [$permission], true);
-    }
-
-    /**
-     * @param AdminRequestContext $context
-     * @param string $table
-     * @return bool
-     */
-    private function isSaveSubmitted(AdminRequestContext $context, string $table): bool
-    {
-        foreach (['', 'AndStay', 'AndPreview', 'AndBackToParent'] as $suffix) {
-            if ($context->isSubmitted('submitAdd'.$table.$suffix)) {
-                return true;
+        $flags = array_values(array_filter($contextFlags, [$context, 'hasQueryValue']));
+        $ambiguous = count($flags) > 1 || ($save && (
+            ($context->hasQueryValue('add'.$table) && $objectId > 0)
+            || ($context->hasQueryValue('update'.$table) && $objectId === 0)
+        ));
+        if (!$operations) {
+            $views = ['add' => ['add', 'add'], 'update' => ['edit', 'edit'],
+                'view' => ['object', 'view'], 'details' => ['details', 'view']];
+            foreach ($views as $flag => [$view, $permission]) {
+                if ($table !== '' && $context->hasQueryValue($flag.$table)) {
+                    $add('view:'.$view, $this->createPolicy($context, 'view:'.$view, [$permission], false, ['GET'], true));
+                }
             }
         }
-        return false;
-    }
-
-    /**
-     * @param AdminRequestContext $context
-     * @param string $table
-     * @return string
-     */
-    private function findBulkAction(AdminRequestContext $context, string $table): string
-    {
-        $bulkActions = $context->getControllerMetadata('bulkActions', []);
-        if (!is_array($bulkActions)) {
-            return '';
+        if (!$operations) {
+            $add('view:list', $this->createPolicy($context, 'view:list', ['view'], false, ['GET', 'POST'], false));
         }
-        foreach ($bulkActions as $bulkAction) {
-            if (!is_string($bulkAction) || $bulkAction === '') {
-                continue;
-            }
-            if ($context->isSubmitted('submitBulk'.$bulkAction.$table)
-                || $context->isSubmitted('submitBulk'.$bulkAction)
+
+        // A legacy AJAX request can execute both processing and display stages.
+        // Combine their requirements only when they use the same authority.
+        $processKey = isset($operations['ajax:'.$action]) ? 'ajax:'.$action : 'ajax:default';
+        $displayKey = isset($operations['displayajax:'.$action]) ? 'displayajax:'.$action : 'displayajax:default';
+        if ($context->isAjax() && count($operations) === 2
+            && isset($operations[$processKey], $operations[$displayKey])
+        ) {
+            $first = $operations[$processKey]->getPolicy();
+            $second = $operations[$displayKey]->getPolicy();
+            if ($first && $second && $first->getResourceClass() === $second->getResourceClass()
+                && $first->getScopeResolver() === $second->getScopeResolver()
+                && ($methods = array_values(array_intersect($first->getMethods(), $second->getMethods())))
             ) {
-                return $bulkAction;
+                $policy = new AdminOperationPolicy($first->getKey(), array_merge($first->getPermissions(), $second->getPermissions()),
+                    $first->getResourceClass(), $first->mutates() || $second->mutates(), $methods,
+                    $first->isTokenRequired() || $second->isTokenRequired(), $first->getScopeResolver());
+                return new AdminOperationResolution($policy->getKey(), $action, AdminOperationResolution::SOURCE_EXPLICIT, $policy, $ambiguous);
             }
         }
-        if ($context->isSubmitted('submitBulk')) {
-            $selected = $context->getRequestValue('select_submitBulk', '');
-            return is_scalar($selected) ? (string)$selected : '';
-        }
-        return '';
+        $selected = reset($operations);
+        return new AdminOperationResolution($selected->getOperationKey(), $selected->getAction(),
+            $selected->getSource(), $selected->getPolicy(), $ambiguous || count($operations) > 1);
     }
 
-    /**
-     * Detect multiple legacy action signals while preserving current precedence.
-     *
-     * @param AdminRequestContext $context
-     * @param string $table
-     * @param string $listId
-     * @param string $identifier
-     * @param int $objectId
-     * @return bool
-     */
-    private function hasConflictingSignals(
-        AdminRequestContext $context,
-        string $table,
-        string $listId,
-        string $identifier,
-        int $objectId
-    ): bool {
-        $signals = [];
-        $addSignal = $table !== '' && $context->hasQueryValue('add'.$table);
-        $updateSignal = $table !== ''
-            && $identifier !== ''
-            && $context->hasQueryValue('update'.$table);
-        $saveSignal = $table !== '' && $this->isSaveSubmitted($context, $table);
+    /** Keep normalization identical to the legacy dynamic dispatcher. */
+    public static function normalizeAction($action): string
+    {
+        return is_scalar($action) ? mb_strtolower((string)\Tools::toCamelCase((string)$action)) : '';
+    }
 
-        if ($context->hasQueryValue('deleteImage')) {
-            $signals[] = 'process:deleteimage';
+    private function matchesTrigger(AdminRequestContext $context, string $type, string $name): bool
+    {
+        switch ($type) {
+            case 'submit': return $context->isSubmitted($name);
+            case 'query': return $context->hasQueryValue($name);
+            case 'body': return $context->hasBodyValue($name);
+            case 'value': return (bool)$context->getRequestValue($name, false);
+            case 'action': return static::normalizeAction($context->getRequestValue('action', '')) === static::normalizeAction($name);
+            case 'ajax': return $context->isAjax() && static::normalizeAction($context->getRequestValue('action', '')) === static::normalizeAction($name);
         }
-        if ($table !== '' && $context->hasQueryValue('delete'.$table)) {
-            $signals[] = 'process:delete';
-        }
-        if ($context->hasQueryValue('position')) {
-            $signals[] = 'process:position';
-        }
-        if ($saveSignal) {
-            $signals[] = 'process:save';
-        }
-        if ($addSignal) {
-            // Legacy add forms post back to an add<table> URL. The query flag
-            // describes the form context, not a second operation.
-            $signals[] = $saveSignal && $objectId === 0 ? 'process:save' : 'view:add';
-        }
-        if ($updateSignal) {
-            // Existing-object forms likewise retain update<table> in their
-            // POST URL. It is compatible only with a save of that object.
-            $signals[] = $saveSignal && $objectId > 0 ? 'process:save' : 'view:edit';
-        }
-        if ($table !== '' && $context->hasQueryValue('view'.$table)) {
-            $signals[] = 'view:object';
-        }
-        if ($table !== '' && $context->hasQueryValue('details'.$table)) {
-            $signals[] = 'view:details';
-        }
-        if ($table !== '' && $context->hasQueryValue('export'.$table)) {
-            $signals[] = 'process:export';
-        }
-        if ($listId !== '' && $context->hasBodyValue('submitReset'.$listId)) {
-            $signals[] = 'process:resetfilters';
-        }
+        return false;
+    }
 
-        $action = static::normalizeAction($context->getRequestValue('action', ''));
-        if ($action !== '') {
-            $signals[] = 'process:'.$action;
+    /** Only actual framework operations receive automatic policies. */
+    private function frameworkPolicy(AdminRequestContext $context, string $action, ?string $key = null): ?AdminOperationPolicy
+    {
+        $permissions = [
+            'add' => ['add'], 'update' => ['edit'], 'delete' => ['delete'], 'deleteimage' => ['delete'],
+            'save' => [(int)$context->getControllerMetadata('objectId', 0) ? 'edit' : 'add'],
+            'status' => ['edit'], 'position' => ['edit'], 'updateoptions' => ['edit'],
+            'updatefields' => ['add', 'delete'], 'export' => ['view'], 'resetfilters' => ['self'],
+            'bulkdelete' => ['delete'], 'bulkenableselection' => ['edit'], 'bulkdisableselection' => ['edit'],
+        ];
+        if (!isset($permissions[$action])) {
+            return null;
         }
-        if ($context->isSubmitted('submitFields')) {
-            $signals[] = 'process:updatefields';
-        }
-        if ($context->isSubmitted('submitBulk')) {
-            $signals[] = 'bulk:submitted';
-        }
-        if ($table !== '' && $context->hasQueryValue('status'.$table) && $identifier !== '') {
-            $signals[] = 'process:status';
-        }
-        if ($table !== '' && $context->isSubmitted('submitOptions'.$table)) {
-            $signals[] = 'process:updateoptions';
-        }
+        return $this->createPolicy($context, $key ?? 'process:'.$action, $permissions[$action], $action !== 'export');
+    }
 
-        // Redundant legacy representations of the same canonical operation
-        // are compatible. Distinct operations still fail closed.
-        return count(array_unique($signals)) > 1;
+    private function createPolicy(AdminRequestContext $context, string $key, array $permissions,
+        bool $mutates, array $methods = ['GET', 'POST'], bool $token = true): AdminOperationPolicy
+    {
+        $scope = $context->getControllerMetadata('defaultScope');
+        return new AdminOperationPolicy($key, $permissions, $context->getControllerClass(), $mutates,
+            $methods, $token, is_string($scope) && AdminScopeResolverRegistry::supports($scope) ? $scope : null);
     }
 }

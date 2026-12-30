@@ -7,7 +7,7 @@
 
 namespace Tests\Unit;
 
-use Codeception\Test\Unit;
+use PHPUnit\Framework\TestCase as Unit;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicy;
@@ -37,10 +37,11 @@ class AdminAuthorizationPolicyCoverageTest extends Unit
         $this->assertSame([], $missingHandlers, "Missing admin authorization policies:\n".implode("\n", $missingHandlers));
 
         foreach (AdminOperationPolicyRegistry::getDefinitions() as $controller => $definitions) {
-            // Bundled modules are independently versioned. Their reviewed
-            // compatibility policies intentionally form a superset of the
-            // handlers present in any one installation.
-            if (AdminOperationPolicyRegistry::isBundledController($controller)) {
+            // An uninstalled optional module has no source to compare. For
+            // every controller present in the checkout, reject stale entries
+            // just as strictly as missing ones (CI checks out pinned modules).
+            $module = AdminOperationPolicyRegistry::getBundledControllerModule($controller);
+            if ($module !== null && !is_file(__DIR__.'/../../modules/'.$module.'/'.$module.'.php')) {
                 continue;
             }
             foreach ($definitions as $definition) {
@@ -93,12 +94,13 @@ class AdminAuthorizationPolicyCoverageTest extends Unit
         $unresolvedHandlers = [];
         foreach ($this->createSourceInventory() as $entry) {
             $method = $entry['method'];
-            if (strpos($method, 'ajaxProcess') !== 0 && strpos($method, 'process') !== 0) {
+            if (strpos($method, 'ajaxProcess') !== 0 && strpos($method, 'displayAjax') !== 0 && strpos($method, 'process') !== 0) {
                 continue;
             }
 
-            $ajax = strpos($method, 'ajaxProcess') === 0;
-            $prefix = $ajax ? 'ajaxProcess' : 'process';
+            $display = strpos($method, 'displayAjax') === 0;
+            $ajax = $display || strpos($method, 'ajaxProcess') === 0;
+            $prefix = $display ? 'displayAjax' : ($ajax ? 'ajaxProcess' : 'process');
             $action = mb_strtolower(substr($method, strlen($prefix)));
             $query = $action !== '' ? ['action' => $action] : [];
             $context = new AdminRequestContext(
@@ -123,8 +125,10 @@ class AdminAuthorizationPolicyCoverageTest extends Unit
                     'requiredDatabase' => false,
                     'bulkActions' => [],
                     'hasProcessAction' => !$ajax,
-                    'hasAjaxAction' => $ajax && $action !== '',
-                    'hasDefaultAjaxAction' => $ajax && $action === '',
+                    'hasAjaxAction' => $ajax && !$display && $action !== '',
+                    'hasDisplayAjaxAction' => $display && $action !== '',
+                    'hasDefaultDisplayAjaxAction' => $display && $action === '',
+                    'hasDefaultAjaxAction' => $ajax && !$display && $action === '',
                 ]
             );
 
@@ -173,6 +177,10 @@ class AdminAuthorizationPolicyCoverageTest extends Unit
     {
         $this->assertTrue(AdminOperationPolicyRegistry::isBundledModule('BeesBlog'));
         $this->assertFalse(AdminOperationPolicyRegistry::isBundledModule('tbcatalogs'));
+        $this->assertSame(AdminOperationPolicyRegistry::BUNDLED_CONTROLLERS, array_keys(AdminOperationPolicyRegistry::BUNDLED_CONTROLLER_MODULES));
+        foreach (AdminOperationPolicyRegistry::BUNDLED_CONTROLLER_MODULES as $module) {
+            $this->assertTrue(AdminOperationPolicyRegistry::isBundledModule($module));
+        }
     }
 
     /**
@@ -198,7 +206,7 @@ class AdminAuthorizationPolicyCoverageTest extends Unit
             }
             $controller = preg_replace('/Core$/', '', $classMatch[1]);
             preg_match_all(
-                '/^\s*(?:public|protected)\s+function\s+(ajaxProcess[A-Za-z0-9_]*|process[A-Za-z0-9_]+|ajaxPreProcess|initProcess|postProcess)\s*\(/m',
+                '/^\s*(?:public|protected)\s+function\s+(ajaxProcess[A-Za-z0-9_]*|displayAjax[A-Za-z0-9_]*|process[A-Za-z0-9_]+|ajaxPreProcess|initProcess|postProcess|run)\s*\(/m',
                 $content,
                 $methodMatches
             );

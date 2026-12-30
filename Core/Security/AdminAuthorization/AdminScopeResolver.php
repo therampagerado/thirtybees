@@ -528,9 +528,12 @@ class AdminScopeResolver
 
     private function narrowShopsToContext(AdminRequestContext $context, array $shopIds): AdminScopeResolution
     {
-        $shopIds = $this->narrowShopIds($context, $shopIds);
-        return $shopIds
-            ? AdminScopeResolution::shops($shopIds)
+        $targets = $this->uniqueIds($shopIds);
+        $allowed = $this->narrowShopIds($context, $targets);
+        // These are independent targets, unlike the alternative shop
+        // associations of a shared product. Never discard a bulk target.
+        return $targets && count($allowed) === count($targets)
+            ? AdminScopeResolution::shops($targets)
             : AdminScopeResolution::unresolved('scope_outside_context');
     }
 
@@ -556,6 +559,7 @@ class AdminScopeResolver
     private function narrowGroupsToContext(AdminRequestContext $context, array $groupIds): AdminScopeResolution
     {
         $groupIds = $this->uniqueIds($groupIds);
+        $targetCount = count($groupIds);
         $type = (int)$context->getControllerMetadata('contextType', Shop::getContext());
         if ($type === Shop::CONTEXT_SHOP) {
             $shopId = (int)$context->getControllerMetadata('contextShopId', Shop::getContextShopID());
@@ -568,7 +572,7 @@ class AdminScopeResolver
         } elseif ($type !== Shop::CONTEXT_ALL) {
             $groupIds = [];
         }
-        return $groupIds
+        return $groupIds && count($groupIds) === $targetCount
             ? AdminScopeResolution::shopGroups($groupIds)
             : AdminScopeResolution::unresolved('shop_group_outside_context');
     }

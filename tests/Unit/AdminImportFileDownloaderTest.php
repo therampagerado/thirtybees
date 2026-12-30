@@ -1,7 +1,7 @@
 <?php
 namespace Tests\Unit;
 
-use Codeception\Test\Unit;
+use PHPUnit\Framework\TestCase as Unit;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -52,7 +52,7 @@ class AdminImportFileDownloaderTest extends Unit
         $downloader = new AdminImportFileDownloader(new Client(['handler' => $stack]), static function () {
             return ['93.184.216.34'];
         });
-        $path = codecept_output_dir('product-download-'.bin2hex(random_bytes(6)));
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'product-download-'.bin2hex(random_bytes(6));
         try {
             $downloader->copy('https://files.example.com/start', $path);
             $this->assertSame('product file bytes', file_get_contents($path));
@@ -73,7 +73,7 @@ class AdminImportFileDownloaderTest extends Unit
         $downloader = new AdminImportFileDownloader(new Client(['handler' => $stack]), static function () {
             return ['93.184.216.34'];
         });
-        $path = codecept_output_dir('existing-download-'.bin2hex(random_bytes(6)));
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'existing-download-'.bin2hex(random_bytes(6));
         file_put_contents($path, 'existing bytes');
         try {
             try {
@@ -95,7 +95,7 @@ class AdminImportFileDownloaderTest extends Unit
         $downloader = new AdminImportFileDownloader(new Client(['handler' => $stack]), static function () {
             return ['93.184.216.34'];
         });
-        $path = codecept_output_dir('blocked-download-'.bin2hex(random_bytes(6)));
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'blocked-download-'.bin2hex(random_bytes(6));
         try {
             $downloader->copy('https://files.example.com/file', $path);
             $this->fail('A private redirect was accepted');

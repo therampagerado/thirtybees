@@ -49,6 +49,64 @@ class AdminBackOfficeSecurityTest extends Unit
         }
     }
 
+    public function testMixedShopBulkScopeRejectsEveryTargetBeforeDispatch()
+    {
+        $carts = [];
+        foreach ([$this->fixture->shopA => $this->fixture->customerA, $this->fixture->shopB => $this->fixture->customerB] as $shop => $customer) {
+            $cart = new \Cart();
+            $cart->id_shop = $shop;
+            $cart->id_shop_group = \Shop::getGroupFromShop($shop);
+            $cart->id_customer = $customer;
+            $cart->id_lang = (int)\Configuration::get('PS_LANG_DEFAULT');
+            $cart->id_currency = (int)\Configuration::get('PS_CURRENCY_DEFAULT');
+            $this->assertTrue($cart->add());
+            $carts[] = (int)$cart->id;
+        }
+        $context = new AdminRequestContext('AdminCartsController', 'AdminCarts', 'admin', null,
+            AdminRequestContext::ORIGIN_CORE, 'POST', false, (int)$this->fixture->employee->id,
+            (int)$this->fixture->profile->id, [], ['cartBox' => $carts], [
+                'table' => 'cart', 'selectedObjectIds' => $carts,
+                'contextType' => \Shop::CONTEXT_SHOP, 'contextShopId' => $this->fixture->shopA,
+            ]);
+        $scope = (new AdminScopeAuthorizer())->authorize($context, 'cart_shop', $this->fixture->employee);
+        $this->assertFalse($scope->isResolved());
+        $this->assertFalse($scope->isAllowed());
+        foreach ($carts as $cartId) { $this->assertTrue(\Validate::isLoadedObject(new \Cart($cartId))); }
+    }
+
+    public function testObserveReceiptCannotSkipFullPreflightAfterProtectionIsEnabled()
+    {
+        $this->setMode('audit');
+        $controller = $this->customerImport([
+            $this->customerRow($this->fixture->customerA, $this->fixture->shopA),
+            $this->customerRow($this->fixture->customerA, $this->fixture->shopA),
+            $this->customerRow($this->fixture->customerB, $this->fixture->shopB),
+        ]);
+        $this->assertTrue($this->tester->invokeMethod($controller, 'preflightImport', ['customers']));
+        $property = new \ReflectionProperty($controller, 'importAuthorizationReceipt');
+        $property->setAccessible(true);
+        $receipt = $property->getValue($controller);
+        $this->assertIsString($receipt);
+        $_POST['crossStepsVars'] = json_encode(['adminAuthorizationReceipt' => $receipt]);
+        $this->setMode('core_strict');
+        $before = $this->fixture->snapshot();
+        // The current batch contains only an allowed row. Switching mode
+        // must invalidate the receipt and discover the later foreign target.
+        $this->assertFalse($this->tester->invokeMethod($controller, 'preflightImport', ['customers', 1, 1]));
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
+    public function testAccessoryContinuationCannotIntroduceUnscopedTargets()
+    {
+        $controller = new \AdminImportController();
+        $before = $this->fixture->snapshot();
+        $this->assertFalse($this->tester->invokeMethod($controller, 'authorizeImportAccessoryBatch', [
+            ['accessories' => [$this->fixture->product->id => [$this->fixture->product->id]]], 0, 10,
+        ]));
+        $this->assertSame(403, http_response_code());
+        $this->assertSame($before, $this->fixture->snapshot());
+    }
+
     public function testImportGrantDoesNotReplaceCustomerWritePermission()
     {
         $this->fixture->permissions('AdminCustomers', ['view' => 1]);

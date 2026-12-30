@@ -34,11 +34,13 @@ class AdminAuthorizationReadiness
             + $summary['coreAmbiguous']
             + $summary['coreMethodMismatch']
             + $summary['coreUnresolvedScope']
-            + $summary['legacyEndpointRows'];
+            + $summary['legacyEndpointRows']
+            + ($summary['coreRunOverrides'] ?? 0);
         $summary['thirdPartyIssueCount'] = $summary['thirdPartyUnknown']
             + $summary['thirdPartyAmbiguous']
             + $summary['thirdPartyMethodMismatch']
-            + $summary['thirdPartyUnresolvedScope'];
+            + $summary['thirdPartyUnresolvedScope']
+            + ($summary['thirdPartyRunOverrides'] ?? $summary['runOverrides'] ?? 0);
         $summary['coreInventoryReady'] = $summary['tableAvailable'] && $summary['coreIssueCount'] === 0;
         $summary['fullInventoryReady'] = $summary['coreInventoryReady']
             && $summary['thirdPartyIssueCount'] === 0

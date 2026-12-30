@@ -22,6 +22,7 @@ class AdminAuthorizationDecision
     const DENY_METHOD = 'deny_method';
     const DENY_AMBIGUOUS = 'deny_ambiguous_request';
     const DENY_UNKNOWN_OPERATION = 'deny_unknown_operation';
+    const DENY_LIFECYCLE_OVERRIDE = 'controller_run_override';
 
     /** @var bool */
     private $allowed;

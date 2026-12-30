@@ -219,6 +219,17 @@ class AdminRequestContext
         return isset($this->body[$name]);
     }
 
+    /** Key presence only; callers never receive raw request values in bulk. */
+    public function getQueryKeys(): array
+    {
+        return array_keys($this->query);
+    }
+
+    public function getBodyKeys(): array
+    {
+        return array_keys($this->body);
+    }
+
     /**
      * @param string $name
      * @param mixed $default

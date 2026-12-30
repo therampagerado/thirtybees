@@ -7,7 +7,7 @@
 
 namespace Tests\Unit;
 
-use Codeception\Test\Unit;
+use PHPUnit\Framework\TestCase as Unit;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicy;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationResolution;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationResolver;
@@ -101,7 +101,7 @@ class AdminOperationResolverTest extends Unit
     /**
      * @return void
      */
-    public function testGenericActionUsesExistingPrefixCompatibilityMapping()
+    public function testCustomActionDoesNotReceivePolicyFromItsPrefix()
     {
         $context = $this->createContext(
             ['action' => 'toggle_status'],
@@ -112,8 +112,8 @@ class AdminOperationResolverTest extends Unit
         $resolution = (new AdminOperationResolver())->resolve($context);
 
         $this->assertSame('process:togglestatus', $resolution->getOperationKey());
-        $this->assertSame(AdminOperationResolution::SOURCE_STANDARD, $resolution->getSource());
-        $this->assertSame([AdminOperationPolicy::PERMISSION_EDIT], $resolution->getPolicy()->getPermissions());
+        $this->assertSame(AdminOperationResolution::SOURCE_UNKNOWN, $resolution->getSource());
+        $this->assertNull($resolution->getPolicy());
     }
 
     /**

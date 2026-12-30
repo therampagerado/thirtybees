@@ -1,0 +1,29 @@
+namespace: Tests
+support_namespace: Support
+paths:
+  tests: ..
+  output: ../_output
+  data: ../Support/Data
+  support: ../Support
+  envs: ../_envs
+actor_suffix: Tester
+bootstrap: _bootstrap.php
+settings:
+  colors: false
+  error_level: E_ALL
+  memory_limit: 1280M
+modules:
+  config:
+    Db:
+      dsn: 'mysql:host=127.0.0.1;dbname=thirtybees'
+      user: root
+      password: authorization-ci
+      populate: false
+      cleanup: false
+      reconnect: true
+    PhpBrowser:
+      url: 'https://127.0.0.1:8888'
+      verify: 'tests/_output/authorization-cert.pem'
+    WebDriver:
+      url: 'https://127.0.0.1:8888'
+      browser: chrome

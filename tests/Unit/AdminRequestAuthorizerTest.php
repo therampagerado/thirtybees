@@ -7,7 +7,7 @@
 
 namespace Tests\Unit;
 
-use Codeception\Test\Unit;
+use PHPUnit\Framework\TestCase as Unit;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationAudit;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationDecision;
 use Thirtybees\Core\Security\AdminAuthorization\AdminOperationPolicy;

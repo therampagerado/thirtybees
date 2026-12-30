@@ -7,7 +7,7 @@
 
 namespace Tests\Unit;
 
-use Codeception\Test\Unit;
+use PHPUnit\Framework\TestCase as Unit;
 use Employee;
 use RuntimeException;
 use Thirtybees\Core\Security\AdminAuthorization\AdminAuthorizationMode;

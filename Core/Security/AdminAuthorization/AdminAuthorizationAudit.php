@@ -48,6 +48,8 @@ class AdminAuthorizationAudit
         $this->writeEvent(
             [
                 'event' => 'controller_run_override',
+                'reason' => AdminAuthorizationDecision::DENY_LIFECYCLE_OVERRIDE,
+                'operation' => 'lifecycle:run',
                 'controller' => $this->sanitizeIdentifier($context->getControllerClass()),
                 'declaringClass' => $this->sanitizeIdentifier($declaringClass),
                 'origin' => $context->getOrigin(),

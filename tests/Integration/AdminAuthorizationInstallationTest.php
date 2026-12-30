@@ -18,6 +18,29 @@ use Symfony\Component\Process\Process;
 class AdminAuthorizationInstallationTest extends Unit
 {
     /** @return void */
+    public function testFreshInstallHasOneAuthorizationTabAndSafeDefault()
+    {
+        $this->assertSame(1, (int)\Db::readOnly()->getValue('SELECT COUNT(*) FROM `'._DB_PREFIX_."tab` WHERE class_name='AdminAuthorization'"));
+        $this->assertSame('audit', \Configuration::getGlobalValue('TB_ADMIN_ACTION_AUTHORIZATION_MODE'));
+    }
+
+    /** @return void */
+    public function testInitializationUsesPersistedTabsWhenTheClassCacheIsStale()
+    {
+        $property = new \ReflectionProperty(\Tab::class, '_getIdFromClassName');
+        $property->setAccessible(true);
+        $original = $property->getValue();
+        try {
+            $property->setValue(null, ['admintools' => (int)\Tab::getIdFromClassName('AdminTools')]);
+            \AdminAuthorizationController::initializationCallback(\Db::getInstance());
+            \AdminAuthorizationController::initializationCallback(\Db::getInstance());
+            $this->assertSame(1, (int)\Db::readOnly()->getValue('SELECT COUNT(*) FROM `'._DB_PREFIX_."tab` WHERE class_name='AdminAuthorization'"));
+            $this->assertGreaterThan(0, \Tab::getIdFromClassName('AdminAuthorization'));
+        } finally {
+            $property->setValue(null, $original);
+        }
+    }
+
     public function testCleanInstallSchemaContainsAuthorizationEventTable()
     {
         $golden = file_get_contents(_PS_ROOT_DIR_.'/tests/golden_files/db_schema.sql');
